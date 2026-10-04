@@ -7,6 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(aegisio STATIC
     src/unique_fd.cpp
     src/io_utils.cpp
+    src/epoll_poller.cpp
 )
 
 target_compile_features(aegisio PUBLIC cxx_std_20)

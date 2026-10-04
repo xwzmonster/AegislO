@@ -1,5 +1,6 @@
 #include "aegisio/io_utils.h"
 #include "aegisio/unique_fd.h"
+#include "aegisio/epoll_poller.h"
 
 #include<cerrno>
 #include<csignal>
@@ -111,39 +112,53 @@ int main() {
     }
     std::cout << "listening on 127.0.0.1:19090" << std::endl;
 
-    /*
-    The function of EPOLL_CLOEXEC: It automatically closes the file descriptor (fd) when executing functions in the `exec` family, 
-    thereby preventing fd leakage.
-    */
-    UniqueFd epoll_fd(::epoll_create1(EPOLL_CLOEXEC));
-    if(!epoll_fd.valid()) {
-        perror("epoll_create1");
+    // /*
+    // The function of EPOLL_CLOEXEC: It automatically closes the file descriptor (fd) when executing functions in the `exec` family, 
+    // thereby preventing fd leakage.
+    // */
+    // UniqueFd epoll_fd(::epoll_create1(EPOLL_CLOEXEC));
+    // if(!epoll_fd.valid()) {
+    //     perror("epoll_create1");
+    //     return 1;
+    // }
+    EPollPoller epollpoller;
+    if(!epollpoller.valid()) {
+        std::perror("epoll_create1");
         return 1;
     }
-    struct epoll_event listener_event{};
-    listener_event.events = EPOLLIN;
-    listener_event.data.fd = listener.get();
+    // struct epoll_event listener_event{};
+    // listener_event.events = EPOLLIN;
+    // listener_event.data.fd = listener.get();
 
-    if(::epoll_ctl(epoll_fd.get(), EPOLL_CTL_ADD, listener.get(), &listener_event) == -1) {
+    // if(::epoll_ctl(epoll_fd.get(), EPOLL_CTL_ADD, listener.get(), &listener_event) == -1) {
+    //     std::perror("epoll_ctl add listener");
+    //     return 1;
+    // }
+    if(!epollpoller.add(listener.get(), EPOLLIN)) {
         std::perror("epoll_ctl add listener");
         return 1;
     }
 
+    std::vector<ActiveEvent>active;
     while(1) {
-        epoll_event ready_events[64];
-        int ready;
+        // epoll_event ready_events[64];
+        int n;
         do{
-            ready = ::epoll_wait(epoll_fd.get(), ready_events, 64, -1);
-        }while(ready == -1 && errno == EINTR);
+            n = epollpoller.wait(active, -1);
+        }while(n == -1 && errno == EINTR);
 
-        if(ready == -1) {
+        // if(ready == -1) {
+        //     std::perror("epoll_wait");
+        //     return 1;
+        // }
+        if(n == -1) {
             std::perror("epoll_wait");
             return 1;
         }
 
-        for(int i = 0; i < ready; i++) {
-            const int fd = ready_events[i].data.fd;
-            const uint32_t events = ready_events[i].events; 
+        for(int i = 0; i < n; i++) {
+            const int fd = active[i].fd;
+            const uint32_t events = active[i].events; 
 
             // listener
             if(fd == listener.get()) {
@@ -163,11 +178,16 @@ int main() {
                         client.fd = std::move(connection);
                         clients.emplace(acceptfd, std::move(client));
                         
-                        epoll_event client_event{};
-                        client_event.events = EPOLLIN;
-                        client_event.data.fd = acceptfd;
+                        // epoll_event client_event{};
+                        // client_event.events = EPOLLIN;
+                        // client_event.data.fd = acceptfd;
 
-                        if(::epoll_ctl(epoll_fd.get(), EPOLL_CTL_ADD, acceptfd, &client_event) == -1) {
+                        // if(::epoll_ctl(epoll_fd.get(), EPOLL_CTL_ADD, acceptfd, &client_event) == -1) {
+                        //     std::perror("epoll_ctl add client");
+                        //     clients.erase(acceptfd);
+                        //     continue;
+                        // }
+                        if(!epollpoller.add(acceptfd, EPOLLIN)) {
                             std::perror("epoll_ctl add client");
                             clients.erase(acceptfd);
                             continue;
@@ -219,7 +239,10 @@ int main() {
             }
 
             if(close_client) {
-                if(::epoll_ctl(epoll_fd.get(), EPOLL_CTL_DEL, fd, nullptr) == -1) {
+                // if(::epoll_ctl(epoll_fd.get(), EPOLL_CTL_DEL, fd, nullptr) == -1) {
+                //     std::perror("epoll_ctl del client");
+                // }
+                if(!epollpoller.remove(fd)) {
                     std::perror("epoll_ctl del client");
                 }
                 std::cout << "client disconnected: fd " << fd << '\n';
@@ -227,21 +250,28 @@ int main() {
                 continue;
             }
 
-            // Recalculate follow events
-            epoll_event interest{};
-            interest.data.fd = fd;
+            // // Recalculate follow events
+            // epoll_event interest{};
+            // interest.data.fd = fd;
+            uint32_t wanted_events = 0;
 
             if(!client.is_read_EOF) {
-                interest.events |= EPOLLIN;
+                wanted_events |= EPOLLIN;
             }
 
             if(client.sent < client.output.size()) {
-                interest.events |= EPOLLOUT;
+                wanted_events |= EPOLLOUT;
             }
 
-            if(::epoll_ctl(epoll_fd.get(), EPOLL_CTL_MOD, fd, &interest) == -1) {
+            // if(::epoll_ctl(epoll_fd.get(), EPOLL_CTL_MOD, fd, &interest) == -1) {
+            //     std::perror("epoll_ctl mod client");
+            //     ::epoll_ctl(epoll_fd.get(), EPOLL_CTL_DEL, fd, nullptr);
+            //     clients.erase(it);
+            //     continue;
+            // }
+            if(!epollpoller.modify(fd, wanted_events)) {
                 std::perror("epoll_ctl mod client");
-                ::epoll_ctl(epoll_fd.get(), EPOLL_CTL_DEL, fd, nullptr);
+                epollpoller.remove(fd);
                 clients.erase(it);
                 continue;
             }
