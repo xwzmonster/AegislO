@@ -13,6 +13,7 @@ struct ActiveEvent {
     std::uint32_t events;
 };
 
+// Register listener, wait, and return ready events
 class EPollPoller {
 public:
     EPollPoller();
