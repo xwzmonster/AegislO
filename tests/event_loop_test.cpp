@@ -50,6 +50,14 @@ int main()
             ++calls;
         }
         loop.quit();
+
+        errno = 0;
+        const bool removed = loop.remove_channel(channel);
+        int removed_errno = errno;
+
+        if(removed || removed_errno != EBUSY) {
+            callback_failed = true;
+        }
     });
 
     if (!loop.add_channel(channel)) {
