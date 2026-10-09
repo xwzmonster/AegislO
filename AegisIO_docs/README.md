@@ -1,6 +1,6 @@
 # AegisIO
 
-**学习与开发中；尚未发布网络库版本。** 文档初始基线：2026-09-15；当前进度更新：2026-10-02。正式工程已有静态库目标和 epoll LT Echo 示例。构建入口见 [仓库 README](../README.md)。当前实现状态请以 [STATUS](docs/STATUS.md) 与实际代码、测试为准。
+**学习与开发中；尚未发布网络库版本。** 文档初始基线：2026-09-15；当前进度更新：2026-10-08。正式工程已有静态库、EPollPoller、Channel 和 epoll LT Echo 示例。构建入口见 [仓库 README](../README.md)。当前实现状态请以 [STATUS](docs/STATUS.md) 与实际代码、测试为准。
 
 AegisIO 计划参考 Muduo 的 Reactor 与 one-loop-per-thread 设计思想，逐步实现 Linux C++20 异步网络库，并通过内存 KV 服务 ObserveKV 验证网络收发、协议解析、可观测性和慢客户端保护。
 
@@ -38,7 +38,7 @@ Muduo 是基于 Reactor 的多线程 C++ 网络库，是本项目的设计学习
 
 `~/aegisio-lab` 存学习实验和知识笔记；`~/project/AegisIO` 存正式实现、测试、设计文档和实验报告。两个仓库分别维护。正式目录已包含 `include/aegisio/`、`src/` 和 `examples/echo/`；本目录保存项目文档，代码位于上一级仓库目录。
 
-目标环境为 Linux，日常可使用 WSL 2 中的 Ubuntu；C++20 是语言标准，不代表初版已有协程。正式项目当前目标为 `aegisio` 和 `echo_server`；构建命令见上一级仓库 README。当前执行 EPollPoller 任务，不再从第一课重做。
+目标环境为 Linux，日常可使用 WSL 2 中的 Ubuntu；C++20 是语言标准，不代表初版已有协程。正式项目当前目标为 `aegisio`、`echo_server` 和 `channel_test`；构建命令见上一级仓库 README。当前执行 G2-03 EventLoop，详见 [当前课程](docs/EVENTLOOP_STEP1.md)，不再从第一课重做。
 
 ## 来源记录
 

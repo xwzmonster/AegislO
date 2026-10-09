@@ -26,13 +26,16 @@ int main()
         }
     });
 
-    // 虽然关注读和写，但本次只发生读事件。
-    channel.handle_event(EPOLLIN);
-
-    assert(read_calls == 1);
+    assert(read_calls == 0);
     assert(write_calls == 0);
 
-    // 第二次同时报告读和写。
+    // 虽然关注读和写，但本次只发生读事件
+    channel.handle_event(EPOLLIN);
+
+    assert(read_calls == 1); // 1
+    assert(write_calls == 0); // 0
+
+    // 第二次同时报告读和写
     channel.handle_event(EPOLLIN | EPOLLOUT);
 
     assert(read_calls == 2);

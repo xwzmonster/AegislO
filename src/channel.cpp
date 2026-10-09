@@ -10,7 +10,7 @@ int Channel::fd() const noexcept {
     return this->fd_;
 }
 
-std::uint32_t Channel::events() {
+std::uint32_t Channel::events() const noexcept {
     return this->events_;
 }
 

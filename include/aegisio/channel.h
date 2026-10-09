@@ -13,7 +13,7 @@ public:
     Channel& operator=(const Channel&) = delete;
 
     int fd() const noexcept;
-    std::uint32_t events();
+    std::uint32_t events() const noexcept;
 
     void set_events(std::uint32_t events) noexcept;
     void set_callback(EventCallback callback);
