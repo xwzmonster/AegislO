@@ -1,0 +1,194 @@
+diff --git a/AGENTS.md b/AGENTS.md
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -21,7 +21,7 @@
+ 
+ ## 当前基线
+ 
+-2026-10-11：已有 aegisio 静态库、UniqueFd、I/O 辅助函数、EPollPoller、Channel 和固定集合 EventLoop。Echo 已使用 Poller，尚未接入 Channel/EventLoop。当前 G2-03 的两个独立测试通过，含真实分发、两轮运行、登记身份、运行中移除拒绝及监听更新；下一步接入 CTest 并收尾理解与边界验收。TcpConnection、ObserveKV 尚未实现。上传快照 HEAD 为 0c02540，tests/event_loop_test.cpp 有未提交修改；本轮按工作区复验。具体事实、限制与剩余任务以 STATUS/CURRENT_TASK 为准。
++2026-10-11：已有 aegisio 静态库、UniqueFd、I/O 辅助函数、EPollPoller、Channel 和固定集合 EventLoop。Echo 已使用 Poller，尚未接入 Channel/EventLoop。当前 G2-03 的两个独立测试通过，含真实分发、两轮运行、登记身份、运行中移除拒绝及监听更新；CTest 已接入，用户本机 Debug 下 2/2 通过，均设置 5 秒超时；下一步将 channel_test 的 assert 改为显式检查并验证 Release，再收尾理解与边界验收。TcpConnection、ObserveKV 尚未实现。上传快照 HEAD 为 0c02540，存在 CMake、测试和文档的未提交修改；本轮按工作区检查，详见 STATUS。具体事实、限制与剩余任务以 STATUS/CURRENT_TASK 为准。
+ 
+ ## 版本范围
+ 
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -11,9 +11,9 @@
+ - channel_test：空回调安全、设置时不执行、按实际事件调用、事件兴趣不被覆盖。
+ - event_loop_test：真实 socketpair 自动分发、两轮运行、登记身份/错误码、监听事件更新、移除后 fd 仍有效。
+ 
+-Channel/EventLoop 尚未接入 Echo。当前 G2-03 的基础分发和监听更新已通过，下一步接入 CTest 并收尾验收，再处理动态连接与安全清理。
++Channel/EventLoop 尚未接入 Echo。当前 G2-03 的基础分发和监听更新已通过，CTest 已接入且用户本机 Debug 下 2/2 通过，下一步补齐 Release 检查有效性并收尾验收，再处理动态连接与安全清理。
+ 
+-ObserveKV、可观测性、输出水位与硬上限、CTest/CI、Benchmark 尚未实现。当前有两个独立测试程序；channel_test 仍使用 assert，Debug 下检查有效，Release/NDEBUG 的检查有效性待收尾。不等于已建立自动化测试流水线。
++ObserveKV、可观测性、输出水位与硬上限、CI、Benchmark 尚未实现。CTest 已登记两个测试程序，每项超时 5 秒；channel_test 仍使用 assert，Debug 下检查有效，Release/NDEBUG 的检查有效性待收尾。不等于已建立自动化测试流水线。
+ 
+ ## 构建与运行
+ 
+@@ -27,7 +27,7 @@
+ 
+ 服务监听 `127.0.0.1:19090`。用另一个终端运行客户端；结束后用 Ctrl+C 停止服务。只运行一个占用该端口的演示程序。
+ 
+-CMake 生成 `build/cmake/libaegisio.a`、`build/cmake/echo_server` 、`build/cmake/channel_test` 和 `build/cmake/event_loop_test`。运行 Channel 测试：`./build/cmake/channel_test`；EventLoop 测试：`timeout 5s ./build/cmake/event_loop_test`。当前 CMake 尚未注册 CTest 测试，不能把零项测试记作通过。
++CMake 生成 `build/cmake/libaegisio.a`、`build/cmake/echo_server`、`build/cmake/channel_test` 和 `build/cmake/event_loop_test`。运行 Channel 测试：`./build/cmake/channel_test`；EventLoop 测试：`timeout 5s ./build/cmake/event_loop_test`。完成编译后也可统一运行：`ctest --test-dir build/cmake --output-on-failure`。`ctest --test-dir build/cmake -N` 仅列出测试，应显示 Total Tests: 2；零项测试不算通过。
+ 
+ ## 文档入口
+ 
+diff --git a/AegisIO_docs/docs/STATUS.md b/AegisIO_docs/docs/STATUS.md
+--- a/AegisIO_docs/docs/STATUS.md
++++ b/AegisIO_docs/docs/STATUS.md
+@@ -1,6 +1,6 @@
+ # 当前进度：事实入口
+ 
+-更新时间：2026-10-11（Asia/Singapore）。依据 AegisIO(9).zip、用户本机输出、对话中的解释与上传副本复验。未直接访问或修改用户 WSL。
++更新时间：2026-10-11（Asia/Singapore）。依据 AegisIO(10).zip、用户本机输出、对话中的解释与上传副本复验。未直接访问或修改用户 WSL。
+ 
+ ## 当前定位
+ 
+@@ -8,7 +8,7 @@
+ - 学习仓库：/home/xxwwzz/aegisio-lab，保持独立。
+ - 文档目录：AegisIO_docs/docs/。
+ - 已通过代码阶段：G2-01 EPollPoller；G2-02 独立 Channel。
+-- 当前 G2-03：固定注册集合的单线程 EventLoop 已实现；真实 socket 自动分发、两轮运行、登记身份检查、成功监听更新已通过。CTest 接入与理解验收待收尾，不宣称整个阶段全部完成。
++- 当前 G2-03：固定注册集合的单线程 EventLoop 已实现；真实 socket 自动分发、两轮运行、登记身份检查、成功监听更新已通过。CTest 已接入，用户本机 Debug 下 2/2 通过；Release 检查有效性与理解验收待收尾，不宣称整个阶段全部完成。
+ - Echo 尚未接入 Channel/EventLoop；TcpConnection、ObserveKV 尚未实现。
+ - 11 月范围沿用 ROADMAP，按验收推进，不按日历跳课。
+ 
+@@ -18,31 +18,40 @@
+ | --- | --- |
+ | aegisio | STATIC 库，包含 unique_fd.cpp、io_utils.cpp、epoll_poller.cpp、channel.cpp、event_loop.cpp |
+ | echo_server | 已使用 EPollPoller；accept、连接集合、读写与关闭仍在 examples/echo/main.cpp |
+-| channel_test | 验证空回调、注册不执行、实际事件分发与兴趣保持；使用 assert，当前复验未定义 NDEBUG |
++| channel_test | 验证空回调、注册不执行、实际事件分发与兴趣保持；使用 assert，Debug 检查有效；定义 NDEBUG 时这些断言不检查，待改为显式检查 |
+ | event_loop_test | 真实 socketpair 自动分发；两轮运行；EBUSY/EEXIST/EINVAL/ENOENT；EPOLLOUT 改为 EPOLLIN；移除后 fd 有效 |
+ | EventLoop | 拥有 Poller，借用 Channel*；运行中允许 update/quit，拒绝 add/remove；单线程、固定注册集合 |
+ | Channel | 借用 int fd，保存事件兴趣及 std::function 回调，不关闭 fd |
+ | EPollPoller | 独占 epoll 实例；add/modify/remove/wait；不拥有连接 fd |
+-| CTest / CI | 尚未配置，不能将独立测试程序通过等同于 CTest/CI 通过 |
++| CTest | 已配置 enable_testing、两个 add_test、每项 TIMEOUT 5；用户本机 Debug 下 2/2 通过 |
++| CI | 尚未配置或运行，不能将本地 CTest 通过等同于远程 CI 通过 |
+ 
+-## 本轮验证
++## 本轮验证：CTest 接入
+ 
+-用户本机：CMake/Ninja 构建 event_loop_test 成功；timeout 5s ./build/cmake/event_loop_test 输出 event loop checks passed，紧接着 echo $? 为 0。
++用户本机：Debug 配置与两项目标构建成功；ctest --test-dir build/cmake -N 列出 channel_test、event_loop_test，Total Tests: 2；随后实际运行两项均 Passed，100% tests passed, 0 tests failed out of 2，紧接着 echo $? 为 0。
+ 
+-上传副本：文件执行环境恢复，可以读取 AegisIO(9).zip。本环境有 G++，没有 CMake、Ninja 或 CTest。使用 G++ C++20、-Wall -Wextra -Wpedantic、-g，分别编译当前库源文件与 channel_test.cpp / event_loop_test.cpp；两次编译无诊断。各用 timeout 5s 运行，输出分别为 channel checks passed / event loop checks passed，退出码均为 0。没有使用压缩包中的旧构建产物。
++用户实际运行命令把 --output-on-failure 拼成 --output-on-failture。输出仍证明该次两项测试实际通过，但错误拼写不能保证失败详情开关生效。已纠正，后续使用 --output-on-failure；无需为这个拼写问题否定已通过结果。
+ 
+-本轮确认：
++上传副本：审查确认根 CMake 在 project 后调用 enable_testing，两个 add_test 的 NAME/COMMAND 均正确，TIMEOUT 对两项均设置为 5。本环境仍没有 CMake、Ninja 或 CTest，未独立执行 CTest；没有人为让测试卡住验证 5 秒终止，只确认配置存在。
+ 
+-1. 初始登记 EPOLLOUT，在 loop 之前 set_events(EPOLLIN) 并成功调用 update_channel(channel)；回调将 EPOLLOUT 或 EPOLLERR 判为失败；两轮读取 X 均通过。
+-2. 重复 add 返回 EEXIST；相同 fd 的另一个 Channel 更新/移除返回 EINVAL；非法操作后原 Channel 仍能完成两轮运行。
+-3. 回调 quit 后、loop 尚未返回时，remove 返回 EBUSY；两轮结束后正常 remove 成功，之后 update/remove 返回 ENOENT。
+-4. 移除后 fcntl(F_GETFD) 成功，说明 socket 仍打开。
++channel.cpp、event_loop.cpp、channel_test.cpp、event_loop_test.cpp 与上一份逐字节相同，因此沿用上一轮 G++ 实测结果，本轮没有重复相同测试。CMake 文件头的 add_executable/add_test 注释内容正确；学习者尚未独立回答理解问题，不仅凭注释勾选理解通过。
+ 
+-代码审查可见但本轮没有对应运行验证：运行中 add 拒绝、回调内成功 update、多个事件的批次退出顺序、EINTR 重试及等待错误恢复。loop 中仍有一个无行为的 if (quit_) 空块，可在收尾时删除。
++## 针对 NDEBUG 的临时实验
+ 
+-本轮未运行 CMake/CTest、Release/NDEBUG、Sanitizer、TCP Echo 回归或 CI。下一步由学习者接入 CTest 并在本机提供输出；当前只能记为待实现/待运行。
++只在仓库之外的临时副本中将 assert(read_calls == 0) 改成 assert(read_calls == 99)，故意制造错误预期，原始源码未改。使用 G++ C++20、-Wall -Wextra -Wpedantic：
+ 
+-历史证据：此前 Poller 副本检查过事件列表刷新、MOD 生效、DEL 不关闭 fd、析构不关闭业务 fd；Echo 曾通过基本、多连接、64 KiB 二进制、空半关闭和同连接多次交换。更早强制小发送缓冲的部分写入/EAGAIN 验证属于历史实验，不等于本轮新测。
++- -O0 -g、不定义 NDEBUG：编译无诊断；运行触发断言失败，进程收到 SIGABRT（Python subprocess 返回 -6）。
++- -O2 -DNDEBUG：编译无诊断；仍输出 channel checks passed，退出码 0。
++
++这证明断言被关闭后，错误的测试条件也可能漏检，不表示正常业务代码已有错误，更不表示项目 Release 测试已验收。下一步仅将 channel_test 的七处 assert 替换为四组始终有效的显式失败检查，保留调用顺序和全部预期。
++
++## 前轮已验证的行为
++
++AegisIO(9).zip 上传副本使用 G++ C++20、-Wall -Wextra -Wpedantic、-g 重新编译两个测试，均无诊断；timeout 5s 运行均通过、退出码 0。包含：真实 socketpair 分发、两轮读取 X、EPOLLOUT 更新为 EPOLLIN、回调拒绝 EPOLLOUT、重复 add 的 EEXIST、错误 Channel 身份的 EINVAL、quit 后运行中 remove 的 EBUSY、循环外 remove 成功、移除后 update/remove 的 ENOENT、fd 仍打开。
++
++仍只有源码审查、没有对应运行验证：运行中 add 拒绝、回调内成功 update、多个事件的批次退出顺序、EINTR 重试及等待错误恢复。loop 中仍有一个无行为的 if (quit_) 空块，可在收尾时删除。
++
++本轮未运行真实项目的 Release CTest、Sanitizer、TCP Echo 回归或 CI。此前 Poller/Echo 的历史验证继续保留为历史证据，不计为本轮新测。
+ 
+ ## 理解记录
+ 
+@@ -50,14 +59,14 @@
+ 
+ 已纠正、继续验收：EventLoop 发起 handle_event 调用，Channel 成员函数再调用回调；quit() 后 quit_ 为 true，但 running_ 在真正退出前仍为 true，失败的 remove 不会自动排队重试；set_events 只改用户态字段，update_channel 才提交内核修改。本轮代码已正确运用监听更新，但尚无新增独立口述回答。
+ 
+-仍待解释：当前 quit 为什么不能唤醒其他线程中的等待；事件分发中为何不能立即销毁 Channel；成功更新场景中两次调用各改变什么。理解与代码测试分开记录，不据此要求重做已通过代码。
++仍待解释：已有 add_executable 为什么还需要 add_test；当前 quit 为什么不能唤醒其他线程中的等待；事件分发中为何不能立即销毁 Channel；成功更新场景中两次调用各改变什么。理解与代码测试分开记录，不据此要求重做已通过代码。
+ 
+ ## Git 上传快照
+ 
+ HEAD：0c02540 Supplementary testing；此前 d74301b Supplementary testing、6b2b421 Channel and EventLoop。
+ 
+-上传副本初次 git status --short 仅显示 tests/event_loop_test.cpp 有未提交修改。本轮按工作区版本复验，未修改、提交或推送源码。助手随后只更新 README、AGENTS 基线及 STATUS/CURRENT_TASK，并提供文档补丁；用户 WSL 后续状态仍以本机 git status 为准。
++上传副本初次 git status --short 显示 AGENTS.md、AegisIO_docs/docs/CURRENT_TASK.md、AegisIO_docs/docs/STATUS.md、CMakeLists.txt、README.md、tests/event_loop_test.cpp 有未提交修改；AegisIO-progress-2026-10-11.patch 为未跟踪文件。已保留这些内容，未提交或推送。本轮助手仅更新四份进度相关文档，生成相对本次上传内容的增量补丁，不重复包含上一份文档补丁。
+ 
+ ## 下一步
+ 
+-按 [CURRENT_TASK](CURRENT_TASK.md) 接入 CTest：登记 channel_test 和 event_loop_test，并设置单项 5 秒超时；使用 Debug 构建确认恰好发现并通过两项测试。接入后再处理 channel_test 的 Release 检查有效性及课程要求的剩余验收，再进入动态连接与安全清理。
++按 [CURRENT_TASK](CURRENT_TASK.md) 修改 channel_test 的检查，在 Debug 和独立 build/release 目录分别运行两项 CTest。保留 EventLoop 核心与已通过的现有测试逻辑。通过后收尾课程剩余边界与理解验收，再进入动态连接和安全清理。
+diff --git a/AegisIO_docs/docs/CURRENT_TASK.md b/AegisIO_docs/docs/CURRENT_TASK.md
+--- a/AegisIO_docs/docs/CURRENT_TASK.md
++++ b/AegisIO_docs/docs/CURRENT_TASK.md
+@@ -1,6 +1,6 @@
+ # 当前任务：G2-03 / EventLoop 第一版收尾
+ 
+-更新：2026-10-11。固定集合 EventLoop 已实现，真实分发、注册身份与成功监听更新已验证。教学结对：学习者写核心代码，助手检查、复验和纠正。
++更新：2026-10-11。固定集合 EventLoop 已实现，真实分发、注册身份与成功监听更新已验证；CTest 在用户本机 Debug 下 2/2 通过。教学结对：学习者写核心代码，助手检查、复验和纠正。
+ 
+ ## 目标与当前范围
+ 
+@@ -13,7 +13,7 @@
+ - include/aegisio/event_loop.h 与 src/event_loop.cpp 已实现。
+ - tests/event_loop_test.cpp 已包含真实收发、两轮运行、登记身份、运行中移除拒绝与成功监听更新。
+ - CMake 已将 event_loop.cpp 编入 aegisio，已有 channel_test/event_loop_test 两个目标。
+-- CTest 尚未登记；Echo 示例仍使用原 Poller 流程。
++- CTest 已登记 channel_test 与 event_loop_test，两项 TIMEOUT 均为 5；Echo 示例仍使用原 Poller 流程。
+ 
+ 接口合同保留在 [EVENTLOOP_STEP1.md](EVENTLOOP_STEP1.md)。其中基础测试代码是课程起始示例，当前实现在 tests/event_loop_test.cpp；进度以 STATUS 与本文件为准。
+ 
+@@ -27,25 +27,35 @@
+ - [x] 重复 add 返回 EEXIST；错误 Channel 身份更新/移除返回 EINVAL；移除后 update/remove 返回 ENOENT。
+ - [x] 正确 Channel 从 EPOLLOUT 更新为 EPOLLIN，真实读取成功；回调拒绝 EPOLLOUT。
+ - [x] 循环外移除成功且底层 socket 仍有效。
+-- [ ] 当前小步：接入 CTest，在 Debug 下发现并通过两项测试，每项超时为 5 秒。
+-- [ ] channel_test 使用 assert；在宣称 Release 测试有效前改为始终执行的显式检查。
++- [x] CTest 已接入，用户本机 Debug 下发现并通过两项测试；源码确认每项配置 5 秒超时，未人为触发超时。
++- [ ] 当前小步：channel_test 的七处 assert 改为四组显式 if/return 检查，随后在 Debug 与 Release 下各运行两项 CTest。
+ - [ ] 课程收尾：运行中 add 返回 EBUSY 的补充验证；批次退出语义与理解验收。回调内成功 update、系统错误分支尚无运行证据，保持明确记录。
+ - [ ] 清理 loop 中无行为的 if (quit_) 空块；不添加 break，保持处理完本批后退出的约定。
+-- [ ] 学习者独立解释：set_events 与 update 的区别、quit 的状态/唤醒限制、分发期间对象生命周期。
++- [ ] 学习者独立解释：add_executable 与 add_test 的分工、set_events 与 update 的区别、quit 的状态/唤醒限制、分发期间对象生命周期。
+ 
+-## 下一小步：CTest 统一入口
++## 下一小步：让 Channel 测试在 Release 下仍有效
+ 
+-仅需修改根 CMakeLists.txt：在 project 后启用 enable_testing；保留已有构建目标；为 channel_test 与 event_loop_test 添加 add_test(NAME ... COMMAND ...)；设置两个测试 TIMEOUT 为 5。
++只修改 tests/channel_test.cpp：移除全部 assert 和不再使用的 <cassert>，在原位置保留以下四组检查。检查失败输出定位信息并从 main 返回 1，全部检查通过后再输出成功消息。
+ 
+-本机执行：
++| 位置 | 必须满足的条件 |
++| --- | --- |
++| set_callback 之后 | read_calls == 0 且 write_calls == 0 |
++| 第一次 handle_event(EPOLLIN) 之后 | read_calls == 1 且 write_calls == 0 |
++| 第二次 handle_event(EPOLLIN \| EPOLLOUT) 之后 | read_calls == 2 且 write_calls == 1 |
++| 处理完事件后 | channel.events() == (EPOLLIN \| EPOLLOUT) |
++
++计数检查用“任意一个值不符合就失败”的逻辑，即 != 与 ||。测试预期不变；不要求实现新测试框架。临时错误预期实验已经证明 NDEBUG 会使当前 assert 漏检，实验不会写回源码。
++
++修改后在本机执行：
+ 
+ ```bash
+-cmake -S . -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug
+ cmake --build build/cmake --target channel_test event_loop_test
+-ctest --test-dir build/cmake -N
+ ctest --test-dir build/cmake --output-on-failure
++cmake -S . -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release
++cmake --build build/release --target channel_test event_loop_test
++ctest --test-dir build/release --output-on-failure
+ ```
+ 
+-以上是待执行命令。预期 -N 列出恰好 2 项测试，实际运行 2/2 通过；零项测试不算通过。常规 ctest 命令不替代编译，先 build 再运行。当前助手环境缺少 CMake/CTest，本轮仅用 G++ 复验两个程序，未执行这组 CTest 命令。
++以上是修改后待运行命令；Debug 与 Release 都应实际运行两项并通过。每次关注失败信息及退出码，不把最后一条命令成功当作前面全部成功。使用 --output-on-failure，不能拼成 --output-on-failture。两个构建目录分开，保留现有 Debug 配置。
+ 
+-完成该小步后再收尾 Release 检查有效性和剩余验收。后续任务为动态注册、批次结束后的安全清理、Echo 接入，再拆分 TcpConnection/Acceptor。当前不引入线程、eventfd、定时器、协程或 io_uring。
++完成后发回修改后的 channel_test.cpp 和两次 CTest 输出。通过后收尾其余边界与理解验收，再进入动态注册、批次结束后的安全清理、Echo 接入和 TcpConnection/Acceptor。当前不引入线程、eventfd、定时器、协程或 io_uring。

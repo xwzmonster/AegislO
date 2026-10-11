@@ -1,6 +1,6 @@
 # 当前任务：G2-03 / EventLoop 第一版收尾
 
-更新：2026-10-11。固定集合 EventLoop 已实现，真实分发、注册身份与成功监听更新已验证。教学结对：学习者写核心代码，助手检查、复验和纠正。
+更新：2026-10-11。固定集合 EventLoop 已实现，真实分发、注册身份与成功监听更新已验证；CTest 在用户本机 Debug 下 2/2 通过。教学结对：学习者写核心代码，助手检查、复验和纠正。
 
 ## 目标与当前范围
 
@@ -13,7 +13,7 @@
 - include/aegisio/event_loop.h 与 src/event_loop.cpp 已实现。
 - tests/event_loop_test.cpp 已包含真实收发、两轮运行、登记身份、运行中移除拒绝与成功监听更新。
 - CMake 已将 event_loop.cpp 编入 aegisio，已有 channel_test/event_loop_test 两个目标。
-- CTest 尚未登记；Echo 示例仍使用原 Poller 流程。
+- CTest 已登记 channel_test 与 event_loop_test，两项 TIMEOUT 均为 5；Echo 示例仍使用原 Poller 流程。
 
 接口合同保留在 [EVENTLOOP_STEP1.md](EVENTLOOP_STEP1.md)。其中基础测试代码是课程起始示例，当前实现在 tests/event_loop_test.cpp；进度以 STATUS 与本文件为准。
 
@@ -27,25 +27,35 @@
 - [x] 重复 add 返回 EEXIST；错误 Channel 身份更新/移除返回 EINVAL；移除后 update/remove 返回 ENOENT。
 - [x] 正确 Channel 从 EPOLLOUT 更新为 EPOLLIN，真实读取成功；回调拒绝 EPOLLOUT。
 - [x] 循环外移除成功且底层 socket 仍有效。
-- [ ] 当前小步：接入 CTest，在 Debug 下发现并通过两项测试，每项超时为 5 秒。
-- [ ] channel_test 使用 assert；在宣称 Release 测试有效前改为始终执行的显式检查。
+- [x] CTest 已接入，用户本机 Debug 下发现并通过两项测试；源码确认每项配置 5 秒超时，未人为触发超时。
+- [ ] 当前小步：channel_test 的七处 assert 改为四组显式 if/return 检查，随后在 Debug 与 Release 下各运行两项 CTest。
 - [ ] 课程收尾：运行中 add 返回 EBUSY 的补充验证；批次退出语义与理解验收。回调内成功 update、系统错误分支尚无运行证据，保持明确记录。
 - [ ] 清理 loop 中无行为的 if (quit_) 空块；不添加 break，保持处理完本批后退出的约定。
-- [ ] 学习者独立解释：set_events 与 update 的区别、quit 的状态/唤醒限制、分发期间对象生命周期。
+- [ ] 学习者独立解释：add_executable 与 add_test 的分工、set_events 与 update 的区别、quit 的状态/唤醒限制、分发期间对象生命周期。
 
-## 下一小步：CTest 统一入口
+## 下一小步：让 Channel 测试在 Release 下仍有效
 
-仅需修改根 CMakeLists.txt：在 project 后启用 enable_testing；保留已有构建目标；为 channel_test 与 event_loop_test 添加 add_test(NAME ... COMMAND ...)；设置两个测试 TIMEOUT 为 5。
+只修改 tests/channel_test.cpp：移除全部 assert 和不再使用的 <cassert>，在原位置保留以下四组检查。检查失败输出定位信息并从 main 返回 1，全部检查通过后再输出成功消息。
 
-本机执行：
+| 位置 | 必须满足的条件 |
+| --- | --- |
+| set_callback 之后 | read_calls == 0 且 write_calls == 0 |
+| 第一次 handle_event(EPOLLIN) 之后 | read_calls == 1 且 write_calls == 0 |
+| 第二次 handle_event(EPOLLIN \| EPOLLOUT) 之后 | read_calls == 2 且 write_calls == 1 |
+| 处理完事件后 | channel.events() == (EPOLLIN \| EPOLLOUT) |
+
+计数检查用“任意一个值不符合就失败”的逻辑，即 != 与 ||。测试预期不变；不要求实现新测试框架。临时错误预期实验已经证明 NDEBUG 会使当前 assert 漏检，实验不会写回源码。
+
+修改后在本机执行：
 
 ```bash
-cmake -S . -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build/cmake --target channel_test event_loop_test
-ctest --test-dir build/cmake -N
 ctest --test-dir build/cmake --output-on-failure
+cmake -S . -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/release --target channel_test event_loop_test
+ctest --test-dir build/release --output-on-failure
 ```
 
-以上是待执行命令。预期 -N 列出恰好 2 项测试，实际运行 2/2 通过；零项测试不算通过。常规 ctest 命令不替代编译，先 build 再运行。当前助手环境缺少 CMake/CTest，本轮仅用 G++ 复验两个程序，未执行这组 CTest 命令。
+以上是修改后待运行命令；Debug 与 Release 都应实际运行两项并通过。每次关注失败信息及退出码，不把最后一条命令成功当作前面全部成功。使用 --output-on-failure，不能拼成 --output-on-failture。两个构建目录分开，保留现有 Debug 配置。
 
-完成该小步后再收尾 Release 检查有效性和剩余验收。后续任务为动态注册、批次结束后的安全清理、Echo 接入，再拆分 TcpConnection/Acceptor。当前不引入线程、eventfd、定时器、协程或 io_uring。
+完成后发回修改后的 channel_test.cpp 和两次 CTest 输出。通过后收尾其余边界与理解验收，再进入动态注册、批次结束后的安全清理、Echo 接入和 TcpConnection/Acceptor。当前不引入线程、eventfd、定时器、协程或 io_uring。
