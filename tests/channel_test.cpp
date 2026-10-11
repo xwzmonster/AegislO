@@ -54,7 +54,7 @@ int main()
 
     // 处理结果不能覆盖原来登记的事件兴趣。
     // assert(channel.events() == (EPOLLIN | EPOLLOUT));
-    if(channel.events() == (EPOLLIN || EPOLLOUT)) {
+    if(channel.events() != (EPOLLIN | EPOLLOUT)) {
         std::cerr << "channel events changed unexpectedly\n";
         return 1;
     }

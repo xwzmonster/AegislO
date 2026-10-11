@@ -4,16 +4,16 @@ Linux C++20 网络库学习与开发项目，参考 Reactor 设计思想，后�
 
 ## 当前实现
 
-截至 2026-10-11，正式仓库已有：
+截至 2026-10-12，正式仓库已有：
 
 - aegisio 静态库：UniqueFd、I/O 辅助函数、EPollPoller、Channel、固定集合的单线程 EventLoop。
 - echo_server：通过 Poller 实现 epoll LT 非阻塞多连接和二进制回显，保留部分写入进度及半关闭后的回复。
-- channel_test：空回调安全、设置时不执行、按实际事件调用、事件兴趣不被覆盖。
+- channel_test：空回调安全、设置时不执行、按实际事件调用；已使用显式检查，最后的事件兴趣保持检查存在运算符错误，待修正。
 - event_loop_test：真实 socketpair 自动分发、两轮运行、登记身份/错误码、监听事件更新、移除后 fd 仍有效。
 
-Channel/EventLoop 尚未接入 Echo。当前 G2-03 的基础分发和监听更新已通过，CTest 已接入且用户本机 Debug 下 2/2 通过，下一步补齐 Release 检查有效性并收尾验收，再处理动态连接与安全清理。
+Channel/EventLoop 尚未接入 Echo。当前 G2-03 的基础分发和监听更新已通过，CTest 已接入且用户本机 Debug/Release 均 2/2 通过，下一步修正 Channel 测试末项的运算符错误并收尾验收，再处理动态连接与安全清理。
 
-ObserveKV、可观测性、输出水位与硬上限、CI、Benchmark 尚未实现。CTest 已登记两个测试程序，每项超时 5 秒；channel_test 仍使用 assert，Debug 下检查有效，Release/NDEBUG 的检查有效性待收尾。不等于已建立自动化测试流水线。
+ObserveKV、可观测性、输出水位与硬上限、CI、Benchmark 尚未实现。CTest 已登记两个测试程序，每项超时 5 秒；channel_test 已使用显式检查，但末项应从 `== (EPOLLIN || EPOLLOUT)` 改为 `!= (EPOLLIN | EPOLLOUT)`；当前两种构建的通过记录尚不能证明这项检查正确。不等于已建立自动化测试流水线。
 
 ## 构建与运行
 

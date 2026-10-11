@@ -21,7 +21,7 @@
 
 ## 当前基线
 
-2026-10-11：已有 aegisio 静态库、UniqueFd、I/O 辅助函数、EPollPoller、Channel 和固定集合 EventLoop。Echo 已使用 Poller，尚未接入 Channel/EventLoop。当前 G2-03 的两个独立测试通过，含真实分发、两轮运行、登记身份、运行中移除拒绝及监听更新；CTest 已接入，用户本机 Debug 下 2/2 通过，均设置 5 秒超时；下一步将 channel_test 的 assert 改为显式检查并验证 Release，再收尾理解与边界验收。TcpConnection、ObserveKV 尚未实现。上传快照 HEAD 为 0c02540，存在 CMake、测试和文档的未提交修改；本轮按工作区检查，详见 STATUS。具体事实、限制与剩余任务以 STATUS/CURRENT_TASK 为准。
+2026-10-12：已有 aegisio 静态库、UniqueFd、I/O 辅助函数、EPollPoller、Channel 和固定集合 EventLoop。Echo 已使用 Poller，尚未接入 Channel/EventLoop。当前 G2-03 的两个独立测试通过，含真实分发、两轮运行、登记身份、运行中移除拒绝及监听更新；CTest 已接入，用户本机 Debug/Release 均 2/2 通过，均设置 5 秒超时；channel_test 已改为显式检查，但最后一项误写为 events() == (EPOLLIN || EPOLLOUT)，会漏检。本轮先修正为 != 与按位或 |，复验后再收尾理解与边界验收。TcpConnection、ObserveKV 尚未实现。上传快照 HEAD 为 93ef8ef，初始工作区仅有旧文档补丁的删除，未恢复该删除。源码按本次上传版本检查，详见 STATUS。具体事实、限制与剩余任务以 STATUS/CURRENT_TASK 为准。
 
 ## 版本范围
 

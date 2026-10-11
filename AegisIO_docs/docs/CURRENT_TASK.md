@@ -1,6 +1,6 @@
 # 当前任务：G2-03 / EventLoop 第一版收尾
 
-更新：2026-10-11。固定集合 EventLoop 已实现，真实分发、注册身份与成功监听更新已验证；CTest 在用户本机 Debug 下 2/2 通过。教学结对：学习者写核心代码，助手检查、复验和纠正。
+更新：2026-10-12。固定集合 EventLoop 已实现，真实分发、注册身份与成功监听更新已验证；CTest 在用户本机 Debug/Release 下均 2/2 通过，但 Channel 末项测试判断有两个运算符错误，当前小步尚未验收。教学结对：学习者写核心代码，助手检查、复验和纠正。
 
 ## 目标与当前范围
 
@@ -28,34 +28,36 @@
 - [x] 正确 Channel 从 EPOLLOUT 更新为 EPOLLIN，真实读取成功；回调拒绝 EPOLLOUT。
 - [x] 循环外移除成功且底层 socket 仍有效。
 - [x] CTest 已接入，用户本机 Debug 下发现并通过两项测试；源码确认每项配置 5 秒超时，未人为触发超时。
-- [ ] 当前小步：channel_test 的七处 assert 改为四组显式 if/return 检查，随后在 Debug 与 Release 下各运行两项 CTest。
+- [x] channel_test 已改为显式检查且移除 <cassert>；前三组计数判断正确，用户本机 Debug/Release 各两项 CTest 通过。
+- [ ] 当前小步：修正末项误写的 == 与 ||；只有正确比较事件位组合后，才能验收这次检查转换。
 - [ ] 课程收尾：运行中 add 返回 EBUSY 的补充验证；批次退出语义与理解验收。回调内成功 update、系统错误分支尚无运行证据，保持明确记录。
 - [ ] 清理 loop 中无行为的 if (quit_) 空块；不添加 break，保持处理完本批后退出的约定。
 - [ ] 学习者独立解释：add_executable 与 add_test 的分工、set_events 与 update 的区别、quit 的状态/唤醒限制、分发期间对象生命周期。
 
-## 下一小步：让 Channel 测试在 Release 下仍有效
+## 下一小步：修正 Channel 末项失败条件
 
-只修改 tests/channel_test.cpp：移除全部 assert 和不再使用的 <cassert>，在原位置保留以下四组检查。检查失败输出定位信息并从 main 返回 1，全部检查通过后再输出成功消息。
+只修改 tests/channel_test.cpp 的最后一个检查：
 
-| 位置 | 必须满足的条件 |
-| --- | --- |
-| set_callback 之后 | read_calls == 0 且 write_calls == 0 |
-| 第一次 handle_event(EPOLLIN) 之后 | read_calls == 1 且 write_calls == 0 |
-| 第二次 handle_event(EPOLLIN \| EPOLLOUT) 之后 | read_calls == 2 且 write_calls == 1 |
-| 处理完事件后 | channel.events() == (EPOLLIN \| EPOLLOUT) |
+```cpp
+if (channel.events() != (EPOLLIN | EPOLLOUT)) {
+    std::cerr << "channel events changed unexpectedly\n";
+    return 1;
+}
+```
 
-计数检查用“任意一个值不符合就失败”的逻辑，即 != 与 ||。测试预期不变；不要求实现新测试框架。临时错误预期实验已经证明 NDEBUG 会使当前 assert 漏检，实验不会写回源码。
+失败条件是“当前关注事件不等于最初的读写组合”。组合事件标志使用按位或 |；前三组计数检查的 || 则保留，因为它组合的是两个真假条件。旧 assert 注释可删除，但保留所有调用和有效检查。
 
-修改后在本机执行：
+临时故障实验已经确认：现有错误检查在 events() 返回 0 时仍通过；修正后的临时检查会返回 1，正常实现仍返回 0。实验未写回源码，用户本机修正后仍需验收。
+
+已有两个构建目录，无需重新配置：
 
 ```bash
-cmake --build build/cmake --target channel_test event_loop_test
+cmake --build build/cmake --target channel_test
 ctest --test-dir build/cmake --output-on-failure
-cmake -S . -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build/release --target channel_test event_loop_test
+cmake --build build/release --target channel_test
 ctest --test-dir build/release --output-on-failure
 ```
 
-以上是修改后待运行命令；Debug 与 Release 都应实际运行两项并通过。每次关注失败信息及退出码，不把最后一条命令成功当作前面全部成功。使用 --output-on-failure，不能拼成 --output-on-failture。两个构建目录分开，保留现有 Debug 配置。
+以上是修正后待运行命令。两次 CTest 都应实际运行两项并通过；请提供修正片段与两次输出。理解检查：为什么计数检查保留 ||，但组合 EPOLLIN/EPOLLOUT 使用 |？
 
-完成后发回修改后的 channel_test.cpp 和两次 CTest 输出。通过后收尾其余边界与理解验收，再进入动态注册、批次结束后的安全清理、Echo 接入和 TcpConnection/Acceptor。当前不引入线程、eventfd、定时器、协程或 io_uring。
+这次先解决已发现的漏检，不增加新模块。之后按上方清单收尾固定集合边界和理解验收，再进入动态连接、安全清理与 Echo 接入。
