@@ -4,15 +4,16 @@ Linux C++20 网络库学习与开发项目，参考 Reactor 设计思想，后�
 
 ## 当前实现
 
-截至 2026-10-08，正式仓库已有：
+截至 2026-10-11，正式仓库已有：
 
-- aegisio 静态库：UniqueFd、I/O 辅助函数、EPollPoller、Channel。
+- aegisio 静态库：UniqueFd、I/O 辅助函数、EPollPoller、Channel、固定集合的单线程 EventLoop。
 - echo_server：通过 Poller 实现 epoll LT 非阻塞多连接和二进制回显，保留部分写入进度及半关闭后的回复。
 - channel_test：空回调安全、设置时不执行、按实际事件调用、事件兴趣不被覆盖。
+- event_loop_test：真实 socketpair 自动分发、两轮运行、登记身份/错误码、监听事件更新、移除后 fd 仍有效。
 
-Channel 尚未接入 Echo。下一步执行 G2-03：固定注册集合的单线程 EventLoop，用真实 socket 验证自动分发，再处理动态连接与安全清理。
+Channel/EventLoop 尚未接入 Echo。当前 G2-03 的基础分发和监听更新已通过，下一步接入 CTest 并收尾验收，再处理动态连接与安全清理。
 
-ObserveKV、可观测性、输出水位与硬上限、CTest/CI、Benchmark 尚未实现。当前已有独立断言测试，不等于已建立自动化测试流水线。
+ObserveKV、可观测性、输出水位与硬上限、CTest/CI、Benchmark 尚未实现。当前有两个独立测试程序；channel_test 仍使用 assert，Debug 下检查有效，Release/NDEBUG 的检查有效性待收尾。不等于已建立自动化测试流水线。
 
 ## 构建与运行
 
@@ -26,7 +27,7 @@ cmake --build build/cmake
 
 服务监听 `127.0.0.1:19090`。用另一个终端运行客户端；结束后用 Ctrl+C 停止服务。只运行一个占用该端口的演示程序。
 
-CMake 生成 `build/cmake/libaegisio.a`、`build/cmake/echo_server` 和 `build/cmake/channel_test`。运行 Channel 测试：`./build/cmake/channel_test`。当前 CMake 尚未注册 CTest 测试，不能把零项测试记作通过。
+CMake 生成 `build/cmake/libaegisio.a`、`build/cmake/echo_server` 、`build/cmake/channel_test` 和 `build/cmake/event_loop_test`。运行 Channel 测试：`./build/cmake/channel_test`；EventLoop 测试：`timeout 5s ./build/cmake/event_loop_test`。当前 CMake 尚未注册 CTest 测试，不能把零项测试记作通过。
 
 ## 文档入口
 

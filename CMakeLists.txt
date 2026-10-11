@@ -1,6 +1,13 @@
+# add_executable(channel_test …): 定义要编译出来的可执行程序
+# add_test(NAME channel_test COMMAND channel_test): 告诉CTest: 有一项测试, 需要运行这个程序
+# NAME 后面是测试名称, COMMAND 后面是运行目标
+# 这里两者取相同名字; CMake 会把 COMMAND 中的可执行目标转换成实际程序路径, 因此不用写死 build/cmake/channel_test
+
 cmake_minimum_required(VERSION 3.20)
 
 project(AegisIO LANGUAGES CXX)
+
+enable_testing()
 
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -79,4 +86,13 @@ target_compile_options(
     -Wall 
     -Wextra 
     -Wpedantic
+)
+
+add_test(NAME channel_test COMMAND channel_test)
+add_test(NAME event_loop_test COMMAND event_loop_test)
+
+set_tests_properties(
+    channel_test
+    event_loop_test
+    PROPERTIES TIMEOUT 5
 )

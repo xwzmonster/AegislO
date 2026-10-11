@@ -21,7 +21,7 @@
 
 ## 当前基线
 
-2026-10-08：已有 aegisio 静态库、UniqueFd、I/O 辅助函数、EPollPoller 与独立 Channel。Echo 已使用 Poller，尚未接入 Channel；channel_test 通过。当前任务为 G2-03：固定注册集合的单线程 EventLoop 与真实 socket 分发验证。学习者已解释“保存回调”和“调用回调”的区别；“保存回调不等于向 epoll 登记监听”本轮已纠正，待后续运用。EventLoop、TcpConnection、ObserveKV 尚未实现。Git 上传快照已有 9c20db9（channel）等提交，另有四个文件未提交修改；详见 STATUS。
+2026-10-11：已有 aegisio 静态库、UniqueFd、I/O 辅助函数、EPollPoller、Channel 和固定集合 EventLoop。Echo 已使用 Poller，尚未接入 Channel/EventLoop。当前 G2-03 的两个独立测试通过，含真实分发、两轮运行、登记身份、运行中移除拒绝及监听更新；下一步接入 CTest 并收尾理解与边界验收。TcpConnection、ObserveKV 尚未实现。上传快照 HEAD 为 0c02540，tests/event_loop_test.cpp 有未提交修改；本轮按工作区复验。具体事实、限制与剩余任务以 STATUS/CURRENT_TASK 为准。
 
 ## 版本范围
 

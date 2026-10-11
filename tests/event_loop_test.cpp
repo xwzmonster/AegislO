@@ -26,9 +26,9 @@ int main()
 
     int calls = 0;
     bool callback_failed = false;
-    channel.set_events(EPOLLIN);
+    channel.set_events(EPOLLOUT);
     channel.set_callback([&](std::uint32_t events) {
-        if (events & EPOLLERR) {
+        if (events & (EPOLLERR | EPOLLOUT)) {
             callback_failed = true;
             loop.quit();
             return;
@@ -73,7 +73,7 @@ int main()
         return 1;
     }
 
-    // test2: 创建另一个 Channel：fd 相同，但对象地址不同
+    // test2: 创建另一个 Channel：fd 相同, 但对象地址不同
     Channel another_channel(channel.fd());
     errno = 0;
     const bool update_other = loop.update_channel(another_channel);
@@ -92,9 +92,16 @@ int main()
         return 1;
     }
 
+    // 将已登记的原Channel改为关注可读事件
+    channel.set_events(EPOLLIN);
+    if(!loop.update_channel(channel)) {
+        std::perror("update_channel");
+        return 1;
+    }
+
     
-    // 数据先写入缓冲区，随后 loop 仍能获得就绪通知
-    // 连续运行两轮，也检查 loop 开始时是否重置退出标志
+    // 数据先写入缓冲区, 随后 loop 仍能获得就绪通知
+    // 连续运行两轮, 也检查 loop 开始时是否重置退出标志
     for (int round = 0; round < 2; ++round) {
         ssize_t n;
         do {
@@ -113,13 +120,13 @@ int main()
             return 1;
         }
     }
-    // 两轮真实收发完成后，正常移除原 Channel
+    // 两轮真实收发完成后, 正常移除原 Channel
     if (!loop.remove_channel(channel)) {
         std::perror("remove_channel");
         return 1;
     }
 
-    // test4: 移除后，不能再更新该 Channel 
+    // test4: 移除后, 不能再更新该 Channel 
     errno = 0;
     const bool updated_after_remove = loop.update_channel(channel);
     const int update_after_remove_errno = errno;
@@ -128,7 +135,7 @@ int main()
         return 1;
     }
 
-    // test5: 移除后，不能再次移除该 Channel
+    // test5: 移除后, 不能再次移除该 Channel
     errno = 0;
     const bool removed_again = loop.remove_channel(channel);
     const int remove_again_errno = errno;

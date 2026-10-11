@@ -1,33 +1,51 @@
-# 当前任务：G2-03 / EventLoop 第一版
+# 当前任务：G2-03 / EventLoop 第一版收尾
 
-更新：2026-10-08。G2-01 Poller 与 G2-02 独立 Channel 代码通过；本任务尚未实现。教学结对：学习者写核心代码，助手检查和纠正。
+更新：2026-10-11。固定集合 EventLoop 已实现，真实分发、注册身份与成功监听更新已验证。教学结对：学习者写核心代码，助手检查、复验和纠正。
 
-## 目标
+## 目标与当前范围
 
-把等待和分发交给 EventLoop：真实 socket 可读 → Poller 返回 fd/事件 → EventLoop 找到 Channel → Channel 调用回调。
+真实 socket 可读 → Poller 返回 fd/事件 → EventLoop 查找 Channel → Channel 调用回调，这条路径已跑通。
 
-第一步只处理循环开始前注册好的 Channel 集合。运行中允许更新事件兴趣和请求退出；暂不允许新增、移除或销毁 Channel。后续补完批次生命周期后再接入 Echo 的动态连接，不能将此教学子步骤称为完整 Reactor。
+当前仍是单线程、固定注册集合：loop 前登记 Channel，运行中允许更新事件兴趣和请求退出，禁止 add/remove 及销毁正在登记的 Channel/socket。Echo 尚未接入，不能将此教学子步骤称为支持动态连接的完整 Reactor。
 
-## 文件
+## 已有文件
 
-- 新建 include/aegisio/event_loop.h。
-- 新建 src/event_loop.cpp。
-- 新建 tests/event_loop_test.cpp。
-- 在已有 CMake 中向 aegisio 添加源文件，再增加 event_loop_test 目标。
-- 当前 Echo 示例保持可运行，待下一步安全接入。
+- include/aegisio/event_loop.h 与 src/event_loop.cpp 已实现。
+- tests/event_loop_test.cpp 已包含真实收发、两轮运行、登记身份、运行中移除拒绝与成功监听更新。
+- CMake 已将 event_loop.cpp 编入 aegisio，已有 channel_test/event_loop_test 两个目标。
+- CTest 尚未登记；Echo 示例仍使用原 Poller 流程。
 
-接口、逐方法要求、测试程序和 CMake 命令见 [EVENTLOOP_STEP1.md](EVENTLOOP_STEP1.md)。本轮新增文档提供的是待实现设计，不是已经实现的源码。
+接口合同保留在 [EVENTLOOP_STEP1.md](EVENTLOOP_STEP1.md)。其中基础测试代码是课程起始示例，当前实现在 tests/event_loop_test.cpp；进度以 STATUS 与本文件为准。
 
-## 验收
+## 已验证与剩余项
 
-- [ ] valid/add/update/remove/loop/quit 按课程合同实现。
-- [ ] EventLoop 只拥有 Poller，Channel 和 socket 由测试作用域持有。
-- [ ] 不在回调中销毁 Channel 或关闭仍注册的 FD。
-- [ ] add/remove 在 loop 运行时拒绝执行并返回 EBUSY；避免初版暗中承诺动态连接安全。
-- [ ] socketpair 测试由内核就绪事件触发；测试不手动调用 handle_event。
-- [ ] 回调调用 quit 后 loop 正常返回；重复 loop 的标志重置正确。
-- [ ] update 只更新已经登记的同一个 Channel；失败保留 errno。
-- [ ] 移除后 socket 仍打开。
-- [ ] 理解验收和 Git 提交号按真实结果记录。
+- [x] 源码审查：valid/add/update/remove/loop/quit 按当前固定集合约定实现。
+- [x] 所有权审查：EventLoop 拥有 Poller；测试作用域持有 Channel 和 socket，映射只借用指针。
+- [x] 真实 socketpair 就绪事件触发分发，没有手动调用 handle_event。
+- [x] 回调请求 quit 后 loop 返回；同一对象连续运行两次，计数及读取内容正确。
+- [x] 回调 quit 后 remove 返回 EBUSY，且原登记保留。
+- [x] 重复 add 返回 EEXIST；错误 Channel 身份更新/移除返回 EINVAL；移除后 update/remove 返回 ENOENT。
+- [x] 正确 Channel 从 EPOLLOUT 更新为 EPOLLIN，真实读取成功；回调拒绝 EPOLLOUT。
+- [x] 循环外移除成功且底层 socket 仍有效。
+- [ ] 当前小步：接入 CTest，在 Debug 下发现并通过两项测试，每项超时为 5 秒。
+- [ ] channel_test 使用 assert；在宣称 Release 测试有效前改为始终执行的显式检查。
+- [ ] 课程收尾：运行中 add 返回 EBUSY 的补充验证；批次退出语义与理解验收。回调内成功 update、系统错误分支尚无运行证据，保持明确记录。
+- [ ] 清理 loop 中无行为的 if (quit_) 空块；不添加 break，保持处理完本批后退出的约定。
+- [ ] 学习者独立解释：set_events 与 update 的区别、quit 的状态/唤醒限制、分发期间对象生命周期。
 
-下一任务：允许动态连接注册，加入批次结束后的安全清理并接入 Echo；通过后拆分 TcpConnection/Acceptor。当前不引入线程、eventfd、定时器、协程或 io_uring。
+## 下一小步：CTest 统一入口
+
+仅需修改根 CMakeLists.txt：在 project 后启用 enable_testing；保留已有构建目标；为 channel_test 与 event_loop_test 添加 add_test(NAME ... COMMAND ...)；设置两个测试 TIMEOUT 为 5。
+
+本机执行：
+
+```bash
+cmake -S . -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/cmake --target channel_test event_loop_test
+ctest --test-dir build/cmake -N
+ctest --test-dir build/cmake --output-on-failure
+```
+
+以上是待执行命令。预期 -N 列出恰好 2 项测试，实际运行 2/2 通过；零项测试不算通过。常规 ctest 命令不替代编译，先 build 再运行。当前助手环境缺少 CMake/CTest，本轮仅用 G++ 复验两个程序，未执行这组 CTest 命令。
+
+完成该小步后再收尾 Release 检查有效性和剩余验收。后续任务为动态注册、批次结束后的安全清理、Echo 接入，再拆分 TcpConnection/Acceptor。当前不引入线程、eventfd、定时器、协程或 io_uring。
