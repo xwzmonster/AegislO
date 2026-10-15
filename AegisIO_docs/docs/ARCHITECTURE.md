@@ -1,6 +1,6 @@
 # AegisIO 技术设计基线
 
-状态：待实现的初始设计。先实现单 EventLoop，再演进多线程和完成式后端。接口可以随学习修订，但行为合同和决策记录必须同步。
+状态：长期设计基线，包含已实现与待实现部分；实际进度以 STATUS 为准。先实现单 EventLoop，再演进多线程和完成式后端。接口可以随学习修订，但行为合同和决策记录必须同步。
 
 ## 1. 初版数据路径
 
@@ -9,7 +9,7 @@ flowchart TD
     Client["TCP 客户端"] --> Acceptor["Acceptor 接收连接"]
     Acceptor --> Conn["TcpConnection 与 Buffer"]
     Loop["EventLoop"] --> Poller["EPollPoller"]
-    Poller --> Channel["Channel 分发事件"]
+    Loop --> Channel["Channel 分发事件"]
     Channel --> Conn
     Conn --> Parser["RESP 增量解析"]
     Parser --> KV["命令处理与 KV"]
@@ -131,3 +131,13 @@ v3.0 用 liburing 逐步实现原生 accept/recv/send；每条 SQE 对应明确�
 | `.github/workflows/` | 确定 GitHub 托管后建立 CI |
 
 这张表是放置约定，不要求现在创建所有空目录或空类。
+
+## 11. G2-04 教学阶段约定（待实现）
+
+详见 [EventLoop 驱动 Echo](EVENTLOOP_ECHO_STEP2.md)。本阶段用 running_ 表示整个 loop 调用，用 dispatching_ 表示当前事件批次的回调执行；增删注册在非分发阶段允许，事件回调阶段以 EBUSY 拒绝。
+
+同线程 defer_after_batch 只允许在事件回调内入队；整批事件后 FIFO 执行本批任务，即使已请求 quit 也先完成清理。该接口不支持跨线程/循环外投递，也不允许从延迟任务中嵌套排队。最后一个注册被移除且当批任务执行完后，loop 正常结束。
+
+Echo 过渡实现使用 ClientMap 持有 unique_ptr<Client>，Client 持有 Channel/UniqueFd；回调按值保存 fd，closing 立即阻止后续业务，实际 remove/erase/close 延迟至批次末。移除失败保持对象存活并结束服务，Loop 在连接拥有者之前销毁。保持“已登记连接和 fd 在整批中不释放”这一不变量，避免同批旧事件遇到 fd 复用。
+
+这是此前 shared_ptr<TcpConnection> 长期方案之前的局部教学实现；当前没有跨线程或跨批持有连接的异步任务。将来引入 TcpConnection、跨线程队列与 Timer 时重新评估共享/弱引用及登记代际，不能把当前受限方案当成已经解决全部异步生命周期。

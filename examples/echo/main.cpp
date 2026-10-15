@@ -1,6 +1,7 @@
 #include "aegisio/io_utils.h"
 #include "aegisio/unique_fd.h"
-#include "aegisio/epoll_poller.h"
+#include "aegisio/channel.h"
+#include "aegisio/event_loop.h"
 
 #include<cerrno>
 #include<csignal>
@@ -11,19 +12,28 @@
 #include<unistd.h>
 #include<string.h>
 #include<unordered_map>
-#include<vector>
 #include<sys/epoll.h>
 #include<string>
+#include<memory>
+#include <utility> // std::move
 
 // The struct represents the state object maintained by the server for this client connection
 struct Client {
+    explicit Client(UniqueFd connection) : fd(std::move(connection)), channel(fd.get()) {
+
+    }
+
     UniqueFd fd;
+    Channel channel;
     std::string output; // data waiting echo
     std::size_t sent = 0; // The number of bytes successfully written to the socket in the output
     bool is_read_EOF = false;
+    bool closing = false;
 };
 
-std::unordered_map<int, Client> clients;
+using ClientMap = std::unordered_map<int, std::unique_ptr<Client>>;
+
+// std::unordered_map<int, std::unique_ptr<Client>> clients;
 
 bool read_from_client(Client& client) {
     while(1) {
@@ -74,6 +84,45 @@ bool write_to_client(Client& client) {
     return true;
 }
 
+// Request to close a client after the current event batch.
+void request_close(EventLoop& loop, ClientMap& clients, int fd, bool& server_failed) {
+    // find fd
+    auto it = clients.find(fd);
+    if(it == clients.end()) {
+        return;
+    }
+
+    if(it->second->closing) {
+        return;
+    }
+
+    it->second->closing = true;
+    // Request to close a client after the current event batch
+    if(!loop.defer_after_batch([&loop, &clients, &server_failed, fd]() {
+        // Look up the client again when cleanup runs
+        auto pos = clients.find(fd);
+        if(pos == clients.end()) {
+            return;
+        }
+
+        // Remove its Channel from EventLoop first
+        if(!loop.remove_channel(pos->second->channel)) {
+            std::perror("remove_channel");
+            server_failed = true;
+            loop.quit();
+            return;
+        }
+
+        // Destroy Client only after removal succeeds.
+        clients.erase(pos);
+    })) {
+        // handle failure to enqueue cleanup
+        std::perror("defer_after_batch");
+        server_failed = true;
+        loop.quit();
+    }
+}
+
 int main() {
     if(std::signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
         std::perror("signal");
@@ -85,7 +134,7 @@ int main() {
         return 1;
     }
     if(!set_nonblocking(listener.get())) {
-        std::perror("set_nonblokcing");
+        std::perror("set_nonblocking");
         return 1;
     }
 
@@ -110,173 +159,177 @@ int main() {
         perror("listen");
         return 1;
     }
+
+    ClientMap clients;
+    Channel listener_channel(listener.get());
+    bool server_failed = false;
+    EventLoop loop;
+
+    auto on_client_event = [&](int fd, std::uint32_t events) {
+        // 1. 找到对应客户端
+        auto it = clients.find(fd);
+
+        if(it == clients.end()) {
+            return;
+        }
+
+        Client& client = *it->second;
+
+        // 2. 已决定关闭, 跳过后续业务
+        if(client.closing) {
+            return;
+        }
+
+        // 3. 处理错误事件
+        if(events & EPOLLERR) {
+            std::cerr << "client error: fd = " << fd << '\n';
+            request_close(loop, clients, fd, server_failed);
+            return;
+        }
+
+        // 4. 处理可读或挂断事件
+        if((events & (EPOLLIN | EPOLLHUP)) && !client.is_read_EOF) {
+            if(!read_from_client(client)) {
+                request_close(loop, clients, fd, server_failed);
+                return;
+            }
+        }
+
+        // 5. 处理可写事件
+        if(events & EPOLLOUT) {
+            if(!write_to_client(client)) {
+                request_close(loop, clients, fd, server_failed);
+                return;
+            }
+        }
+
+        // 6. 对方不再发送，而且回复已经发完
+        if(client.is_read_EOF && client.sent == client.output.size()) {
+            request_close(loop, clients, fd, server_failed);
+            return;
+        }
+
+        // 7. 重新计算需要关注的事件
+        std::uint32_t wanted_events = 0;
+
+        if(!client.is_read_EOF) {
+            wanted_events |= EPOLLIN;
+        }
+
+        if(client.sent < client.output.size()) {
+            wanted_events |= EPOLLOUT;
+        }
+
+        // 8. 将关注事件同步给EventLoop
+        client.channel.set_events(wanted_events);
+
+        if(!loop.update_channel(client.channel)) {
+            std::perror("update_channel client");
+            request_close(loop, clients, fd, server_failed);
+        }
+    };
+
+    listener_channel.set_events(EPOLLIN);
+
+    listener_channel.set_callback([&](std::uint32_t events) {
+        if(events & (EPOLLERR | EPOLLHUP)) {
+            std::cerr << "listener error\n";
+            server_failed = true;
+            loop.quit();
+            return;
+        }
+
+        if(!(events & EPOLLIN)) {
+            return;
+        }
+
+        while(true) {
+            sockaddr_in client_addr{};
+            socklen_t len = sizeof(client_addr);
+
+            int acceptfd = ::accept(listener.get(), reinterpret_cast<sockaddr*>(&client_addr), &len);
+
+            if(acceptfd >= 0) {
+                UniqueFd connection(acceptfd);
+
+                if(!set_nonblocking(connection.get())) {
+                    std::perror("set_nonblocking client");
+                    continue;
+                }
+
+                auto client = std::make_unique<Client>(std::move(connection));
+
+                client->channel.set_events(EPOLLIN);
+
+                client->channel.set_callback([&, acceptfd](std::uint32_t client_events) {
+                    on_client_event(acceptfd,client_events);
+                });
+
+                auto [it, inserted] = clients.emplace(acceptfd, std::move(client));
+
+                if(!inserted) {
+                    std::cerr << "duplicate client fd\n";
+                    server_failed = true;
+                    loop.quit();
+                    return;
+                }
+
+                if(!loop.defer_after_batch([&, acceptfd]() {
+                    auto pos = clients.find(acceptfd);
+                    if(pos == clients.end() || pos->second->closing) {
+                        return;
+                    }
+                    if(!loop.add_channel(pos->second->channel)) {
+                        std::perror("add_channel client");
+                        clients.erase(pos);
+                        server_failed = true;
+                        loop.quit();
+                        return;
+                    }
+
+                    std::cout << "client connected fd = " << acceptfd << '\n';
+                })) {
+                    std::perror("defer add_channel");
+                    clients.erase(it);
+                    server_failed = true;
+                    loop.quit();
+                    return;
+                }
+                continue;
+            }
+            if(errno == EINTR) {
+                continue;
+            }
+            if(errno == EAGAIN || errno == EWOULDBLOCK) {
+                break;
+            }
+            std::perror("accept");
+            server_failed = true;
+            loop.quit();
+            return;
+        }
+    });
+
+    // 检查 EventLoop 是否有效
+    if (!loop.valid()) {
+        std::perror("EventLoop");
+        return 1;
+    }
+
+    // 先登记监听 Channel
+    if (!loop.add_channel(listener_channel)) {
+        std::perror("add_channel listener");
+        return 1;
+    }
     std::cout << "listening on 127.0.0.1:19090" << std::endl;
 
-    // /*
-    // The function of EPOLL_CLOEXEC: It automatically closes the file descriptor (fd) when executing functions in the `exec` family, 
-    // thereby preventing fd leakage.
-    // */
-    // UniqueFd epoll_fd(::epoll_create1(EPOLL_CLOEXEC));
-    // if(!epoll_fd.valid()) {
-    //     perror("epoll_create1");
-    //     return 1;
-    // }
-    EPollPoller epollpoller;
-    if(!epollpoller.valid()) {
-        std::perror("epoll_create1");
+    // 由 EventLoop 统一驱动服务器
+    if (!loop.loop()) {
+        std::perror("loop");
         return 1;
     }
-    // struct epoll_event listener_event{};
-    // listener_event.events = EPOLLIN;
-    // listener_event.data.fd = listener.get();
-
-    // if(::epoll_ctl(epoll_fd.get(), EPOLL_CTL_ADD, listener.get(), &listener_event) == -1) {
-    //     std::perror("epoll_ctl add listener");
-    //     return 1;
-    // }
-    if(!epollpoller.add(listener.get(), EPOLLIN)) {
-        std::perror("epoll_ctl add listener");
+    if(server_failed) {
         return 1;
     }
-
-    std::vector<ActiveEvent>active;
-    while(1) {
-        // epoll_event ready_events[64];
-        int n;
-        do{
-            n = epollpoller.wait(active, -1);
-        }while(n == -1 && errno == EINTR);
-
-        // if(ready == -1) {
-        //     std::perror("epoll_wait");
-        //     return 1;
-        // }
-        if(n == -1) {
-            std::perror("epoll_wait");
-            return 1;
-        }
-
-        for(int i = 0; i < n; i++) {
-            const int fd = active[i].fd;
-            const uint32_t events = active[i].events; 
-
-            // listener
-            if(fd == listener.get()) {
-                while(1) {
-                    struct sockaddr_in client_addr;
-                    socklen_t len = sizeof(client_addr);
-                    int acceptfd = ::accept(listener.get(), (struct sockaddr*)& client_addr, &len);
-                    
-                    if(acceptfd >= 0) {
-                        UniqueFd connection(acceptfd);
-                        if(!set_nonblocking(connection.get())) {
-                            std::perror("set_nonblocking client");
-                            continue;
-                        }
-
-                        Client client;
-                        client.fd = std::move(connection);
-                        clients.emplace(acceptfd, std::move(client));
-                        
-                        // epoll_event client_event{};
-                        // client_event.events = EPOLLIN;
-                        // client_event.data.fd = acceptfd;
-
-                        // if(::epoll_ctl(epoll_fd.get(), EPOLL_CTL_ADD, acceptfd, &client_event) == -1) {
-                        //     std::perror("epoll_ctl add client");
-                        //     clients.erase(acceptfd);
-                        //     continue;
-                        // }
-                        if(!epollpoller.add(acceptfd, EPOLLIN)) {
-                            std::perror("epoll_ctl add client");
-                            clients.erase(acceptfd);
-                            continue;
-                        }
-
-                        std::cout << "client connectioned: fd = " << acceptfd << '\n';
-                        continue;
-                    }
-                    if(errno == EINTR) {
-                        continue;
-                    }
-                    if(errno == EAGAIN || errno == EWOULDBLOCK) {
-                        break;
-                    }
-                    std::perror("accept");
-                    break; 
-                }
-                continue;
-            }
-
-            // client
-            std::unordered_map<int, Client>::iterator it = clients.find(fd);
-            if(it == clients.end()) {
-                continue;
-            }
-            Client& client = it->second;
-            bool close_client = false;
-
-            if(events & EPOLLERR) {
-                std::cerr << "client error: fd = " << fd << '\n';
-                close_client = true;
-            }
-            
-            if(!close_client && (events & (EPOLLIN | EPOLLHUP))) {
-                if(!read_from_client(client)) {
-                    close_client = true;
-                }
-            }
-
-            if(!close_client && (events & EPOLLOUT)) {
-                if(!write_to_client(client)) {
-                    close_client = true;
-                }
-            }
-
-            // close client
-            if(client.is_read_EOF && (client.sent == client.output.size())) {
-                close_client = true;
-            }
-
-            if(close_client) {
-                // if(::epoll_ctl(epoll_fd.get(), EPOLL_CTL_DEL, fd, nullptr) == -1) {
-                //     std::perror("epoll_ctl del client");
-                // }
-                if(!epollpoller.remove(fd)) {
-                    std::perror("epoll_ctl del client");
-                }
-                std::cout << "client disconnected: fd " << fd << '\n';
-                clients.erase(fd);
-                continue;
-            }
-
-            // // Recalculate follow events
-            // epoll_event interest{};
-            // interest.data.fd = fd;
-            uint32_t wanted_events = 0;
-
-            if(!client.is_read_EOF) {
-                wanted_events |= EPOLLIN;
-            }
-
-            if(client.sent < client.output.size()) {
-                wanted_events |= EPOLLOUT;
-            }
-
-            // if(::epoll_ctl(epoll_fd.get(), EPOLL_CTL_MOD, fd, &interest) == -1) {
-            //     std::perror("epoll_ctl mod client");
-            //     ::epoll_ctl(epoll_fd.get(), EPOLL_CTL_DEL, fd, nullptr);
-            //     clients.erase(it);
-            //     continue;
-            // }
-            if(!epollpoller.modify(fd, wanted_events)) {
-                std::perror("epoll_ctl mod client");
-                epollpoller.remove(fd);
-                clients.erase(it);
-                continue;
-            }
-        }
-    }
-
     return 0;
 }

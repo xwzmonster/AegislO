@@ -88,11 +88,30 @@ target_compile_options(
     -Wpedantic
 )
 
+add_executable(
+    event_loop_lifecycle_test
+    tests/event_loop_lifecycle_test.cpp
+)
+target_link_libraries(
+    event_loop_lifecycle_test
+    PRIVATE
+    aegisio
+)
+target_compile_options(
+    event_loop_lifecycle_test
+    PRIVATE
+    -Wall
+    -Wextra
+    -Wpedantic
+)
+
 add_test(NAME channel_test COMMAND channel_test)
 add_test(NAME event_loop_test COMMAND event_loop_test)
+add_test(NAME event_loop_lifecycle_test COMMAND event_loop_lifecycle_test)
 
 set_tests_properties(
     channel_test
     event_loop_test
+    event_loop_lifecycle_test
     PROPERTIES TIMEOUT 5
 )

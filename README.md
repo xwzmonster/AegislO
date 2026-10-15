@@ -8,12 +8,12 @@ Linux C++20 网络库学习与开发项目，参考 Reactor 设计思想，后�
 
 - aegisio 静态库：UniqueFd、I/O 辅助函数、EPollPoller、Channel、固定集合的单线程 EventLoop。
 - echo_server：通过 Poller 实现 epoll LT 非阻塞多连接和二进制回显，保留部分写入进度及半关闭后的回复。
-- channel_test：空回调安全、设置时不执行、按实际事件调用；已使用显式检查，最后的事件兴趣保持检查存在运算符错误，待修正。
+- channel_test：空回调安全、设置时不执行、按实际事件调用、事件兴趣保持；四组显式检查已正确实现。
 - event_loop_test：真实 socketpair 自动分发、两轮运行、登记身份/错误码、监听事件更新、移除后 fd 仍有效。
 
-Channel/EventLoop 尚未接入 Echo。当前 G2-03 的基础分发和监听更新已通过，CTest 已接入且用户本机 Debug/Release 均 2/2 通过，下一步修正 Channel 测试末项的运算符错误并收尾验收，再处理动态连接与安全清理。
+Channel/EventLoop 尚未接入 Echo。当前 G2-03 的基础分发和监听更新已通过，CTest 已接入且用户本机 Debug/Release 均 2/2 通过，下一完整功能块为 G2-04：批次末动态注册/清理，并让 Echo 使用 EventLoop。
 
-ObserveKV、可观测性、输出水位与硬上限、CI、Benchmark 尚未实现。CTest 已登记两个测试程序，每项超时 5 秒；channel_test 已使用显式检查，但末项应从 `== (EPOLLIN || EPOLLOUT)` 改为 `!= (EPOLLIN | EPOLLOUT)`；当前两种构建的通过记录尚不能证明这项检查正确。不等于已建立自动化测试流水线。
+ObserveKV、可观测性、输出水位与硬上限、CI、Benchmark 尚未实现。CTest 已登记两个测试程序，每项超时 5 秒；channel_test 的显式检查已修正，用户本机 Debug/Release 各 2/2 通过。不等于已建立自动化测试流水线。
 
 ## 构建与运行
 
@@ -29,12 +29,15 @@ cmake --build build/cmake
 
 CMake 生成 `build/cmake/libaegisio.a`、`build/cmake/echo_server`、`build/cmake/channel_test` 和 `build/cmake/event_loop_test`。运行 Channel 测试：`./build/cmake/channel_test`；EventLoop 测试：`timeout 5s ./build/cmake/event_loop_test`。完成编译后也可统一运行：`ctest --test-dir build/cmake --output-on-failure`。`ctest --test-dir build/cmake -N` 仅列出测试，应显示 Total Tests: 2；零项测试不算通过。
 
+TCP 回归脚本 `tests/echo_integration.py` 已对当前 Poller Echo 验证通过；先启动 echo_server，再在另一个终端运行 `python3 tests/echo_integration.py`。它不自动启动服务器，也未登记为 CTest 项。
+
 ## 文档入口
 
 - [协作说明](AGENTS.md)
 - [当前进度](AegisIO_docs/docs/STATUS.md)
 - [当前任务](AegisIO_docs/docs/CURRENT_TASK.md)
-- [EventLoop 当前课程](AegisIO_docs/docs/EVENTLOOP_STEP1.md)
+- [EventLoop 第一课](AegisIO_docs/docs/EVENTLOOP_STEP1.md)
+- [G2-04：EventLoop 驱动 Echo](AegisIO_docs/docs/EVENTLOOP_ECHO_STEP2.md)
 - [EPollPoller 第一课](AegisIO_docs/docs/EPOLLPOLLER_STEP1.md)
 - [完整项目说明](AegisIO_docs/docs/PROJECT_SPEC.md)
 - [架构设计](AegisIO_docs/docs/ARCHITECTURE.md)

@@ -1,63 +1,37 @@
-# 当前任务：G2-03 / EventLoop 第一版收尾
+# 当前任务：G2-04 / EventLoop 驱动多连接 Echo
 
-更新：2026-10-12。固定集合 EventLoop 已实现，真实分发、注册身份与成功监听更新已验证；CTest 在用户本机 Debug/Release 下均 2/2 通过，但 Channel 末项测试判断有两个运算符错误，当前小步尚未验收。教学结对：学习者写核心代码，助手检查、复验和纠正。
+更新：2026-10-12。此前 Channel 显式检查已修正，用户本机 Debug/Release 各 2/2 通过，上传副本 -DNDEBUG 复验通过。以 G2-03 已验证实现作为基线；理解与尚未验证的边界不虚构勾选。
 
-## 目标与当前范围
+用户要求加大任务粒度：按完整功能集中讲解、实现、运行和审查，不再逐个 if/错误码拆交付。
 
-真实 socket 可读 → Poller 返回 fd/事件 → EventLoop 查找 Channel → Channel 调用回调，这条路径已跑通。
+## 交付目标
 
-当前仍是单线程、固定注册集合：loop 前登记 Channel，运行中允许更新事件兴趣和请求退出，禁止 add/remove 及销毁正在登记的 Channel/socket。Echo 尚未接入，不能将此教学子步骤称为支持动态连接的完整 Reactor。
+启动 echo_server 后，由 EventLoop 驱动 accept、连接读写和关闭；保留二进制、多连接、半关闭回复；使用批次末操作避免销毁执行中的 Channel 或误用同批旧 fd 事件。
 
-## 已有文件
+完整设计、接口提示、实现顺序与验收步骤见 [EVENTLOOP_ECHO_STEP2](EVENTLOOP_ECHO_STEP2.md)。该文档是待实现合同，当前源码尚未包含这项改造。
 
-- include/aegisio/event_loop.h 与 src/event_loop.cpp 已实现。
-- tests/event_loop_test.cpp 已包含真实收发、两轮运行、登记身份、运行中移除拒绝与成功监听更新。
-- CMake 已将 event_loop.cpp 编入 aegisio，已有 channel_test/event_loop_test 两个目标。
-- CTest 已登记 channel_test 与 event_loop_test，两项 TIMEOUT 均为 5；Echo 示例仍使用原 Poller 流程。
+## 集中修改范围
 
-接口合同保留在 [EVENTLOOP_STEP1.md](EVENTLOOP_STEP1.md)。其中基础测试代码是课程起始示例，当前实现在 tests/event_loop_test.cpp；进度以 STATUS 与本文件为准。
+| 文件 | 本阶段工作 |
+| --- | --- |
+| include/aegisio/event_loop.h | dispatching_、defer_after_batch 接口和延迟任务容器 |
+| src/event_loop.cpp | 事件分发/批次末任务两阶段，安全阶段增删监听，quit 后仍完成本批清理 |
+| examples/echo/main.cpp | Client 持有 Channel，连接表唯一持有 Client，closing + 统一延迟关闭，main 交给 loop |
+| tests/event_loop_lifecycle_test.cpp | 新增一个测试程序，覆盖运行中更换注册集合和同批关闭/销毁顺序 |
+| CMakeLists.txt | 登记新的生命周期测试并设置 5 秒超时 |
+| tests/echo_integration.py | 已提供并在旧 Echo 上验证；重构后重新运行 |
 
-## 已验证与剩余项
+read_from_client/write_to_client、现有两个测试及其有效检查保留。暂不同时拆 TcpConnection/Acceptor，不引入并发。
 
-- [x] 源码审查：valid/add/update/remove/loop/quit 按当前固定集合约定实现。
-- [x] 所有权审查：EventLoop 拥有 Poller；测试作用域持有 Channel 和 socket，映射只借用指针。
-- [x] 真实 socketpair 就绪事件触发分发，没有手动调用 handle_event。
-- [x] 回调请求 quit 后 loop 返回；同一对象连续运行两次，计数及读取内容正确。
-- [x] 回调 quit 后 remove 返回 EBUSY，且原登记保留。
-- [x] 重复 add 返回 EEXIST；错误 Channel 身份更新/移除返回 EINVAL；移除后 update/remove 返回 ENOENT。
-- [x] 正确 Channel 从 EPOLLOUT 更新为 EPOLLIN，真实读取成功；回调拒绝 EPOLLOUT。
-- [x] 循环外移除成功且底层 socket 仍有效。
-- [x] CTest 已接入，用户本机 Debug 下发现并通过两项测试；源码确认每项配置 5 秒超时，未人为触发超时。
-- [x] channel_test 已改为显式检查且移除 <cassert>；前三组计数判断正确，用户本机 Debug/Release 各两项 CTest 通过。
-- [ ] 当前小步：修正末项误写的 == 与 ||；只有正确比较事件位组合后，才能验收这次检查转换。
-- [ ] 课程收尾：运行中 add 返回 EBUSY 的补充验证；批次退出语义与理解验收。回调内成功 update、系统错误分支尚无运行证据，保持明确记录。
-- [ ] 清理 loop 中无行为的 if (quit_) 空块；不添加 break，保持处理完本批后退出的约定。
-- [ ] 学习者独立解释：add_executable 与 add_test 的分工、set_events 与 update 的区别、quit 的状态/唤醒限制、分发期间对象生命周期。
+## 验收清单
 
-## 下一小步：修正 Channel 末项失败条件
+- [ ] running_ 与 dispatching_ 分工正确；回调内直接 add/remove 仍 EBUSY，批次末任务内允许。
+- [ ] defer_after_batch 按文档合同保存并执行，quit 不跳过当批任务。
+- [ ] Client/Channel/fd 在整个事件批次内保持存活；closing 阻止后续业务和重复清理。
+- [ ] remove 成功后再销毁；失败保留对象、记录错误并安全结束。
+- [ ] listener 与连接都经 Channel 回调，main 无旧 Poller.wait 分发循环。
+- [ ] 两种生命周期场景通过；原有两个测试继续通过；Debug/Release 各实际运行 3 项。
+- [ ] 新 EventLoop Echo 通过已提供 TCP 回归脚本。
+- [ ] 学习者结合代码解释新连接登记、消息分发、关闭释放三个路径。
 
-只修改 tests/channel_test.cpp 的最后一个检查：
-
-```cpp
-if (channel.events() != (EPOLLIN | EPOLLOUT)) {
-    std::cerr << "channel events changed unexpectedly\n";
-    return 1;
-}
-```
-
-失败条件是“当前关注事件不等于最初的读写组合”。组合事件标志使用按位或 |；前三组计数检查的 || 则保留，因为它组合的是两个真假条件。旧 assert 注释可删除，但保留所有调用和有效检查。
-
-临时故障实验已经确认：现有错误检查在 events() 返回 0 时仍通过；修正后的临时检查会返回 1，正常实现仍返回 0。实验未写回源码，用户本机修正后仍需验收。
-
-已有两个构建目录，无需重新配置：
-
-```bash
-cmake --build build/cmake --target channel_test
-ctest --test-dir build/cmake --output-on-failure
-cmake --build build/release --target channel_test
-ctest --test-dir build/release --output-on-failure
-```
-
-以上是修正后待运行命令。两次 CTest 都应实际运行两项并通过；请提供修正片段与两次输出。理解检查：为什么计数检查保留 ||，但组合 EPOLLIN/EPOLLOUT 使用 |？
-
-这次先解决已发现的漏检，不增加新模块。之后按上方清单收尾固定集合边界和理解验收，再进入动态连接、安全清理与 Echo 接入。
+本轮仅完成任务设计、进度更新和回归工具，以上新功能均待实现。完成整个功能块后统一发回；具体卡点可随时单独询问。
