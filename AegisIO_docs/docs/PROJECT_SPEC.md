@@ -1,6 +1,6 @@
 # AegisIO 项目说明书
 
-文档基线：2026-09-15。本文描述目标与需求；功能的实现状态只在 [STATUS](STATUS.md) 和代码证据中确认。
+需求基线：2026-09-15；2026-10-15仅同步进度入口与强化排期引用，原需求/技术合同不变。实现状态只在[STATUS](STATUS.md)和代码证据中确认；最终目标2027-02-28，版本日期/工时见[ROADMAP](ROADMAP.md)，逐项映射见[REQUIREMENTS_TRACE](REQUIREMENTS_TRACE.md)。
 
 ## 1. 一句话定位
 
@@ -33,17 +33,17 @@ ObserveKV 不是完整 Redis，初期不做持久化、复制、集群、事务�
 
 ## 4. 版本范围
 
-| 版本/阶段 | 必须形成的结果 | 目前状态 |
+| 版本/阶段 | 必须形成的结果 | 实际状态入口 |
 | --- | --- | --- |
-| 学习实验 | 构建链、RAII、线程、Socket、原始 epoll Echo | 第一课待核验 |
-| v0.1 / G2 | 单线程 epoll LT 网络库与 Echo | 规划 |
-| v0.5 / G3 | ObserveKV 四命令与 Pipeline | 规划 |
-| v0.8 / G4 | 可观测性、缓冲区限制、回归测试 | 规划 |
-| v0.9 / G5 | 11 月可展示发布版 | 规划 |
-| v1.0 | 多 EventLoop、TTL、Fuzz、全局预算、存储模型基线 | 规划 |
-| v1.5 | EdgePulse、负载调度、ReusePort、Hash Sharding | 规划 |
-| v2.0 | epoll ET 与 Callback/Coroutine 双 API | 规划 |
-| v3.0 | 原生 io_uring 后端、取消和统一行为验证 | 规划 |
+| 学习实验 | 构建链、RAII、线程、Socket、原始 epoll Echo | 见STATUS及历史证据，不重新起步 |
+| v0.1 / G2 | 单线程 epoll LT 网络库与 Echo | 见STATUS；本表不记完成 |
+| v0.5 / G3 | ObserveKV 四命令与 Pipeline | 见STATUS；本表不记完成 |
+| v0.8 / G4 | 可观测性、缓冲区限制、回归测试 | 见STATUS；本表不记完成 |
+| v0.9 / G5 | 11 月可展示发布版 | 见STATUS；本表不记完成 |
+| v1.0 | 多 EventLoop、TTL、Fuzz、全局预算、存储模型基线 | 见STATUS；本表不记完成 |
+| v1.5 | EdgePulse、负载调度、ReusePort、Hash Sharding | 见STATUS；本表不记完成 |
+| v2.0 | epoll ET 与 Callback/Coroutine 双 API | 见STATUS；本表不记完成 |
+| v3.0 | 原生 io_uring 后端、取消和统一行为验证 | 见STATUS；本表不记完成 |
 
 版本号是项目内部规划，不意味着这些版本已存在。先满足功能门槛，再创建实际版本标签。
 

@@ -32,10 +32,11 @@ bool EventLoop::add_channel(Channel& channel) {
         return false;
     }
 
-    // user-mode
+    // double registration
+    // 1. user-mode
     this->channels_.emplace(fd, &channel);
 
-    // kernel-mode
+    // 2. kernel-mode
     if(!this->poller_.add(fd, channel.events())) {
         // save the actual system call error
         int save_errno = errno;

@@ -1,10 +1,10 @@
-# 当前入口说明（2026-10-02）
+# 当前入口说明（2026-10-15）
 
-两个仓库已经建立，本套文档已经导入 `AegisIO/AegisIO_docs/`。保留当前布局；无需按下方历史导入步骤重新复制、解压或初始化仓库。
+两个仓库已经建立，正式代码与文档布局保持不变，不重新导入、覆盖、初始化或搬迁。当前G2-04处于已有实现、现有回归通过、个人理解与收尾验收待完成。
 
-当前从 [仓库 README](../README.md)、[STATUS](docs/STATUS.md)、[CURRENT_TASK](docs/CURRENT_TASK.md) 继续。协作说明统一由 [根 AGENTS.md](../AGENTS.md) 提供。
+先读[仓库README](../README.md)、[STATUS](docs/STATUS.md)、[CURRENT_TASK](docs/CURRENT_TASK.md)，再按[ROADMAP](docs/ROADMAP.md)/[DAILY_PLAN](docs/DAILY_PLAN.md)安排；原范围和逐项对应见[PROJECT_SPEC](docs/PROJECT_SPEC.md)/[REQUIREMENTS_TRACE](docs/REQUIREMENTS_TRACE.md)。协作规则见[根AGENTS](../AGENTS.md)。
 
-下文是 2026-09-15 的初始导入教程，保留作历史背景，不代表当前进度。
+以下为2026-09-15原始导入教程全文，保留作历史背景。其“今晚”“当前第一课”、旧3—4小时节奏、复制路径/命令只描述当时状态；不能在现有工作区照此重新导入或把它当新进度。当前操作一律以上方入口为准。
 
 ---
 

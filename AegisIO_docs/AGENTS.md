@@ -5,3 +5,5 @@
 当前事实入口为 [docs/STATUS.md](docs/STATUS.md)，当前任务为 [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md)。从仓库根目录访问它们时使用 `AegisIO_docs/docs/` 前缀。
 
 文档中的历史日期和早期 Day 1 示例保留为背景；执行顺序以当前任务和真实代码证据为准。更新文档时区分计划、用户本机结果、上传副本复验结果、尚未验收的理解问题。
+
+原始需求/技术标准继续见PROJECT_SPEC、ARCHITECTURE、TESTING、BENCHMARK；当前日历只见ROADMAP/DAILY_PLAN。历史快照以原记录日期解释，不能覆盖STATUS事实。具体补丁获用户确认前不得写回工作区；当前G2-04收尾与未来排期严格分开。

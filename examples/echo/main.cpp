@@ -262,7 +262,7 @@ int main() {
                 client->channel.set_events(EPOLLIN);
 
                 client->channel.set_callback([&, acceptfd](std::uint32_t client_events) {
-                    on_client_event(acceptfd,client_events);
+                    on_client_event(acceptfd, client_events);
                 });
 
                 auto [it, inserted] = clients.emplace(acceptfd, std::move(client));

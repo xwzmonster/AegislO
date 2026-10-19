@@ -1,5 +1,7 @@
 # EventLoop 第一课：把 Poller 和 Channel 接起来
 
+> 历史课件：G2-03固定注册集合的教学阶段。当前G2-04已演进为按dispatching阶段限制增删，见[ARCHITECTURE](ARCHITECTURE.md)和[CURRENT_TASK](CURRENT_TASK.md)。不要把本文旧running限制覆盖回当前源码；完整课件保留用于理解演进。
+
 G2-03，2026-10-08。代码写在已有 /home/xxwwzz/project/AegisIO。以下是接口和练习，核心 event_loop.cpp 由学习者完成。
 
 ## 一、先纠正“注册”的歧义

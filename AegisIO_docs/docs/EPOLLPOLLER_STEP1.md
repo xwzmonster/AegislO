@@ -1,5 +1,7 @@
 # EPollPoller 第一课
 
+> 历史课件：G2-01的原实现指导，既有Poller成果保留。当前任务见[CURRENT_TASK](CURRENT_TASK.md)，不能因本文写“当前G2-01”而回退或重复创建模块。以下完整内容按当时阶段理解。
+
 当前任务 G2-01。以下是待实现的接口和练习，未提供完整实现。代码写在已有正式仓库 `/home/xxwwzz/project/AegisIO`。
 
 ## 一、本轮抽取什么

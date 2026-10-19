@@ -91,7 +91,7 @@ Parser 保存阶段、长度、已读参数和扫描位置。长度数字做溢�
 
 v1.0 首先为多 Loop 选取一个能解释的共享存储基线：共享 KvStore + 一把 mutex，每条命令的关键操作在一次锁持有内完成，离开锁再序列化/发送回复。GET 的值需在保护下复制或获得有明确不可变生命周期的所有权；锁内不能保存将失效的引用到锁外。INCR 的读取、检查溢出、更新是同一原子命令。
 
-这会有锁竞争，要诚实测量。不能给每个 Loop 建独立 unordered_map 就称“共享 Redis”。后续 Hash Sharding 用 key 路由到存储所有者；跨分片多 key 命令需定义锁序、协调或收紧支持范围。维持同连接回复顺序、跨连接共享可见性和已承诺的命令原子性。
+这会有锁竞争，要诚实测量。不能给每个 Loop 建独立 unordered_map 就称“共享 Redis”。后续 Hash Sharding 用 key 路由到存储所有者；跨分片多 key 命令需定义锁序或协调，保留既有多 key DEL 语义；原基线“收紧支持范围”的备选项保留为历史设计选项，按2026-10-15用户约束，未经用户明确确认不得采用。维持同连接回复顺序、跨连接共享可见性和已承诺的命令原子性。
 
 ## 8. 多 Loop 和调度
 
@@ -126,15 +126,15 @@ v3.0 用 liburing 逐步实现原生 accept/recv/send；每条 SQE 对应明确�
 | `apps/edgepulse/` | 后续网关 |
 | `tests/` | 单元和集成测试 |
 | `bench/` | 实验脚本和输入配置 |
-| `docs/reports/` | 实验报告与结果索引 |
-| `docs/sessions/` | 会话交接记录 |
+| `AegisIO_docs/docs/reports/` | 实验报告与结果索引 |
+| `AegisIO_docs/docs/sessions/` | 会话交接记录 |
 | `.github/workflows/` | 确定 GitHub 托管后建立 CI |
 
 这张表是放置约定，不要求现在创建所有空目录或空类。
 
-## 11. G2-04 教学阶段约定（待实现）
+## 12. G2-04 教学阶段约定与当前适用边界
 
-详见 [EventLoop 驱动 Echo](EVENTLOOP_ECHO_STEP2.md)。本阶段用 running_ 表示整个 loop 调用，用 dispatching_ 表示当前事件批次的回调执行；增删注册在非分发阶段允许，事件回调阶段以 EBUSY 拒绝。
+本阶段实现已存在于2026-10-15上传快照；现有回归通过、个人理解与收尾验收待完成，完整证据见[STATUS](STATUS.md)。下述行为合同保留，详见[EventLoop驱动Echo](EVENTLOOP_ECHO_STEP2.md)。本阶段用 running_ 表示整个 loop 调用，用 dispatching_ 表示当前事件批次的回调执行；增删注册在非分发阶段允许，事件回调阶段以 EBUSY 拒绝。
 
 同线程 defer_after_batch 只允许在事件回调内入队；整批事件后 FIFO 执行本批任务，即使已请求 quit 也先完成清理。该接口不支持跨线程/循环外投递，也不允许从延迟任务中嵌套排队。最后一个注册被移除且当批任务执行完后，loop 正常结束。
 
