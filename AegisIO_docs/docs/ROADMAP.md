@@ -2,7 +2,7 @@
 
 排期基线：2026-10-15（Asia/Singapore）。用户已确认以本轮强化方案为后续排期基础；最终冲刺完成目标保持 **2027-02-28**。完整范围以 [PROJECT_SPEC](PROJECT_SPEC.md)、[ARCHITECTURE](ARCHITECTURE.md)、[TESTING](TESTING.md) 和 [BENCHMARK](BENCHMARK.md) 为依据，逐项映射见 [REQUIREMENTS_TRACE](REQUIREMENTS_TRACE.md)。
 
-当前真实任务是 [G2-04 收尾验收](CURRENT_TASK.md)，事实见 [STATUS](STATUS.md)。已有实现和已通过成果继续使用；v0.1/G2、v0.5/G3、v0.8/G4仍是原内部阶段，不能将G2-04完成等同整个G2完成。旧排期全文见 [历史索引](history/2026-10-15-before-replan/README.md)。
+2026-10-20实际进度：G2-04已按阶段合同通过，当前为[工时包B：正式Buffer准备与既有实现核对](CURRENT_TASK.md)，事实见[STATUS](STATUS.md)。此处仅更新进度入口；下文原版本范围、目标日期和初始工时估算保持。已有实现和已通过成果继续使用；v0.1/G2、v0.5/G3、v0.8/G4仍是原内部阶段，不能将G2-04完成等同整个G2完成。旧排期全文见 [历史索引](history/2026-10-15-before-replan/README.md)。
 
 ## 1. 已确认原则与版本目标
 

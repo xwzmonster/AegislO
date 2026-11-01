@@ -1,43 +1,36 @@
-# 当前任务：G2-04 收尾验收
+# 当前任务：工时包B / 正式Buffer实现与边界测试
 
-更新依据：2026-10-15上传快照be16a9a，详见 [STATUS](STATUS.md)。**已有实现、现有回归通过、个人理解与收尾验收待完成。** 当前任务号不改为后续模块，不按新日历宣布G2或v0.9完成。
+更新日期：2026-10-23（Asia/Singapore）。G2-04已按当前单线程阶段合同通过验收；实现/测试/理解证据与未测边界见[STATUS](STATUS.md)及[收尾记录](sessions/2026-10-20-g204-close.md)。整个G2及v0.9尚未完成。
 
-## 1. 本阶段目标和已有实现
+## 1. 当前真实状态
 
-EventLoop驱动listener/连接回调，保留二进制、多连接和半关闭回复；整批事件期间保持Client/Channel/fd存活，批次末再修改注册和销毁。`dispatching_`、受限 `defer_after_batch`、closing/统一关闭入口、新生命周期测试和Echo接线已经存在，不重新编写整块。
+- G2-04原有正确实现保留，不重新编写；正式16个源码/构建/测试文件与前包一致，本轮未重复正式回归。
+- 已收到独立lab包，核对了src/buffer.h、buffer.cpp、buffer_demo.cpp与CMake。基础读写可复用，补充显式检查Debug/Release通过；ASan+UBSan因环境LeakSanitizer失败未通过。正式仓库仍无Buffer实现。
+- 旧Buffer待补：peek/精确consume、前缀回收、容量上限、显式复制/移动策略、Release有效测试；当前进入用户独立正式化任务，编码与验收尚未完成。
+- 新子任务编号不在本轮臆造，沿用已确认工时包B与模块名称定位。
 
-原始设计和教学合同完整保留在 [EVENTLOOP_ECHO_STEP2](EVENTLOOP_ECHO_STEP2.md)；旧任务清单原文见 [历史CURRENT_TASK](history/2026-10-15-before-replan/CURRENT_TASK.md.txt)。
+## 2. 下一步连续完成的功能块
 
-## 2. 逐项收尾状态
+详细原理、接口骨架、错误合同、实现顺序、测试矩阵及命令见[BUFFER_STEP1](BUFFER_STEP1.md)。
 
-| 原验收项 | 代码/测试证据 | 当前结论 |
-| --- | --- | --- |
-| running/dispatching；事件回调直接add/remove拒绝，批末允许 | E-REVIEW＋E-RETEST动态注册场景 | 已有实现且对应场景通过 |
-| defer空任务/调用阶段限制、不inline执行；quit后本批清理 | E-RETEST动态注册/同批关闭；FIFO由E-REVIEW确认 | 现有场景通过；不夸大为所有异常或独立FIFO测试通过 |
-| Client/Channel/fd整批存活，closing跳过后续业务 | E-RETEST对称双连接关闭轨迹 | 已验证既定场景 |
-| remove成功后销毁，失败保留对象并退出 | 成功路径有E-RETEST；失败路径只有E-REVIEW | 成功已测，失败注入未测；不得整项笼统勾选通过 |
-| listener与连接都经Channel，main无旧wait循环 | E-REVIEW＋TCP回归 | 已核实 |
-| 原两个测试＋生命周期测试；空集合不挂起 | E-LOCALLOG本机历史各3/3；E-RETEST两种直接编译配置各3/3 | 已有证据；本轮未重跑CMake/CTest |
-| 新EventLoop Echo五组TCP回归 | E-RETEST两种配置各通过 | 已有证据；不证明强制短写或所有压力场景 |
-| 本人独立解释登记、分发、关闭三路径 | 尚无本轮个人回答 | 待验收 |
+1. 保留lab原实现与实验，不合并两个Git仓库；在正式库新增include/aegisio/buffer.h、src/buffer.cpp、tests/buffer_test.cpp。
+2. 沿用string＋read_pos表示，复用readable_bytes/read/clear语义；新增peek/consume、compact、可配置max_bytes和观察接口。明确禁复制/移动，避免默认移动破坏源对象不变量。
+3. 按任务合同先检查限额，再按需整理，最后追加；read保留最多读取语义，consume超量则拒绝。解释view借用和输入不自重叠前置条件。
+4. 用户独立完成整个Buffer模块，将其加入现有aegisio库；登记buffer_test并设置TIMEOUT 5，保留原三项测试。
+5. 集中提交Debug/Release各4项CTest与Buffer ASan/UBSan结果，附关键设计解释。通过后再提炼Acceptor/TcpConnection/TcpServer；当前不把未实现目标写成已经存在。
 
-证据ID定义在STATUS。新的上传包与前一包359个文件字节相同，故沿用已有有效回归，不把文档审核说成一次新测试。
+## 3. 本模块验收要求
 
-## 3. 当前真正要做的事
+- 空Buffer、空追加、二进制含NUL、连续追加/部分消费/全部消费、再次追加内容与顺序正确。
+- 尾部空间不足时正确整理或扩容；未消费数据不丢失、不重复；区分可读长度、存储size与capacity。
+- 超量consume、追加超限及长度计算溢出有明确合同；失败不破坏已有可读数据，限制检查发生在相应扩容/拷贝前。
+- 说明单Buffer限额的统计口径，不将它等同全局内存预算或进程RSS上限；本轮采用PROJECT_SPEC的1 MiB作为可配置默认值；同时保持storage_bytes<=max_bytes，但不承诺capacity/RSS受同一数值严格约束。
+- view/指针为借用，不跨会使其失效或改变含义的修改保存；容器size之外不能因capacity足够就直接作为已存在元素写入。
+- Debug/Release的Buffer检查都实际生效，现有三项测试继续通过；按Buffer内存风险进行ASan/UBSan检查，结果独立记录，不冒称已有通过。
+- 正式收发重构时复用原TCP回归；可控短写/EAGAIN、RST/失败注入等随连接模块与H补齐，不由Buffer单元测试替代。
 
-1. 对照自己的代码，连续讲清三个完整流程：accept→创建Client→设置Channel→批末登记；epoll事件→Loop查表→Channel→读写/兴趣更新；closing→本批跳过业务→批末remove→erase→UniqueFd关fd。
-2. 在解释中指出running/dispatching的区别、按值捕获fd的作用、引用对象寿命、quit后的清理、remove失败不能erase、最后Channel移除后不能继续无限等的原因。缺口集中讲解，不逐个if拆多轮交付。
-3. 核对本机当前HEAD/差异。若与已核验源码相同且证据有效，不重复相同代码测试；若有改动，只补覆盖实际风险的相关回归。
-4. 收尾记录分别写代码状态、理解状态和未测项。只有解释与阶段必要证据通过后，才在一次正常任务收尾中切换CURRENT_TASK；本次文档补丁不提前切换。
+## 4. 后续依赖与历史
 
-## 4. 保留的实现边界
+Buffer → Acceptor及连接拥有关系 → TcpConnection/TcpServer → C的通用投递/eventfd/Timer。仍依据真实进度推进，保留2027-02-28目标与原范围；实际小时尚未提供，不用已完成的问答机械扣减1320h或宣称原每日表全部按期。
 
-G2-04仍是单线程受限阶段。defer仅事件回调中同线程入队，不提供跨线程通知、循环外/嵌套投递、有界通用队列或异常隔离。Client由连接表unique_ptr持有；TcpConnection/shared-weak、通用任务、Timer属于后续演进，不在此次文档同步中偷偷加入源码。
-
-read_from_client/write_to_client、原有有效检查和三项测试保留。系统错误注入和强制短写等缺项在STATUS保持可见，按原合同和后续连接/任务风险安排验证，不将它们抹去或称已通过。
-
-## 5. 收尾后的下一功能块（尚未开始）
-
-工时包B：复用lab Buffer与现有Echo收发，形成正式Buffer/Acceptor/TcpConnection/TcpServer，逐步验证连接状态、短写、半关闭和拥有关系。先读取已有lab成果，不从Phase 1重来。再进入C的eventfd有界投递/Timer；整个G2通过后进入ObserveKV接线。
-
-具体时间预算见ROADMAP/DAILY_PLAN；当前仍停留在本文件的G2-04收尾，不因表格日期变化自动前进。
+此前CURRENT_TASK原文保留于[收尾前任务快照](history/2026-10-20-g204-close/CURRENT_TASK.md.txt)；其中“待验收”仅指原记录时期。G2-04的完整设计合同继续见[EVENTLOOP_ECHO_STEP2](EVENTLOOP_ECHO_STEP2.md)。

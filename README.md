@@ -10,7 +10,7 @@ Linux C++20 网络库学习与开发项目，参考 Reactor 设计思想，后�
 - echo_server：由EventLoop/Channel驱动epoll LT非阻塞多连接Echo，保留二进制回显、部分发送进度、半关闭回复和安全批末清理。
 - channel_test、event_loop_test、event_loop_lifecycle_test三个测试；生命周期测试覆盖动态注册、同批关闭与移除最后Channel后退出。
 
-**当前任务：G2-04已有实现、现有回归通过、个人理解与收尾验收待完成。** 本机历史CTest日志、助手上一轮直接编译复验与本轮快照一致性检查分别记录在[STATUS](AegisIO_docs/docs/STATUS.md)，未访问WSL实时工作区，不宣称今晚重跑了测试。
+**2026-10-20：G2-04已按当前单线程阶段合同通过验收，当前进入工时包B的正式Buffer准备，先核对既有lab实现。** 三路径与边界理解已通过；本机历史CTest、此前直接编译/TCP复验和最新快照对比的适用范围见[STATUS](AegisIO_docs/docs/STATUS.md)。本轮没有新测试运行，未直接访问WSL；整个G2与v0.9尚未完成。
 
 正式Buffer/Acceptor/TcpConnection/TcpServer、通用跨线程任务/Timer、ObserveKV、可观测性、预算/背压、CI和Benchmark尚未完成。CTest登记不等于远程CI通过；当前受限defer不等于已完成eventfd任务系统。
 

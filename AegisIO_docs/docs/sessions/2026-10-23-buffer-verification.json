@@ -1,0 +1,253 @@
+{
+  "commands": [
+    {
+      "args": [
+        "g++",
+        "--version"
+      ],
+      "returncode": 0,
+      "stdout": "g++ (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0\nCopyright (C) 2023 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "g++",
+        "-std=c++20",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-O0",
+        "-g",
+        "-I",
+        "/workspace/scratch/cac794ea082f/review_20261023_buffer/lab/aegisio-lab/src",
+        "/workspace/scratch/cac794ea082f/review_20261023_buffer/lab/aegisio-lab/src/buffer.cpp",
+        "/workspace/scratch/cac794ea082f/review_20261023_buffer/lab/aegisio-lab/src/buffer_demo.cpp",
+        "-o",
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/debug_demo"
+      ],
+      "returncode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/debug_demo"
+      ],
+      "returncode": 0,
+      "stdout": "Buffer checks passed\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "g++",
+        "-std=c++20",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-O0",
+        "-g",
+        "-I",
+        "/workspace/scratch/cac794ea082f/review_20261023_buffer/lab/aegisio-lab/src",
+        "/workspace/scratch/cac794ea082f/review_20261023_buffer/lab/aegisio-lab/src/buffer.cpp",
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/lab_buffer_probe.cpp",
+        "-o",
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/debug_probe"
+      ],
+      "returncode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/debug_probe"
+      ],
+      "returncode": 0,
+      "stdout": "binary, empty, read(0), clamped read, reuse and interleaved-content checks passed\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "g++",
+        "-std=c++20",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-O2",
+        "-DNDEBUG",
+        "-I",
+        "/workspace/scratch/cac794ea082f/review_20261023_buffer/lab/aegisio-lab/src",
+        "/workspace/scratch/cac794ea082f/review_20261023_buffer/lab/aegisio-lab/src/buffer.cpp",
+        "/workspace/scratch/cac794ea082f/review_20261023_buffer/lab/aegisio-lab/src/buffer_demo.cpp",
+        "-o",
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/release_demo"
+      ],
+      "returncode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/release_demo"
+      ],
+      "returncode": 0,
+      "stdout": "Buffer checks passed\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "g++",
+        "-std=c++20",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-O2",
+        "-DNDEBUG",
+        "-I",
+        "/workspace/scratch/cac794ea082f/review_20261023_buffer/lab/aegisio-lab/src",
+        "/workspace/scratch/cac794ea082f/review_20261023_buffer/lab/aegisio-lab/src/buffer.cpp",
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/lab_buffer_probe.cpp",
+        "-o",
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/release_probe"
+      ],
+      "returncode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/release_probe"
+      ],
+      "returncode": 0,
+      "stdout": "binary, empty, read(0), clamped read, reuse and interleaved-content checks passed\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "g++",
+        "-std=c++20",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-O1",
+        "-g",
+        "-fsanitize=address,undefined",
+        "-fno-omit-frame-pointer",
+        "-I",
+        "/workspace/scratch/cac794ea082f/review_20261023_buffer/lab/aegisio-lab/src",
+        "/workspace/scratch/cac794ea082f/review_20261023_buffer/lab/aegisio-lab/src/buffer.cpp",
+        "/workspace/scratch/cac794ea082f/review_20261023_buffer/lab/aegisio-lab/src/buffer_demo.cpp",
+        "-o",
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/asan_ubsan_demo"
+      ],
+      "returncode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/asan_ubsan_demo"
+      ],
+      "returncode": 1,
+      "stdout": "",
+      "stderr": "==47==Can't open /proc/46/task for reading.\n==46==LeakSanitizer has encountered a fatal error.\n==46==HINT: For debugging, try setting environment variable LSAN_OPTIONS=verbosity=1:log_threads=1\n==46==HINT: LeakSanitizer does not work under ptrace (strace, gdb, etc)\n"
+    },
+    {
+      "args": [
+        "g++",
+        "-std=c++20",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-O1",
+        "-g",
+        "-fsanitize=address,undefined",
+        "-fno-omit-frame-pointer",
+        "-I",
+        "/workspace/scratch/cac794ea082f/review_20261023_buffer/lab/aegisio-lab/src",
+        "/workspace/scratch/cac794ea082f/review_20261023_buffer/lab/aegisio-lab/src/buffer.cpp",
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/lab_buffer_probe.cpp",
+        "-o",
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/asan_ubsan_probe"
+      ],
+      "returncode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/asan_ubsan_probe"
+      ],
+      "returncode": 1,
+      "stdout": "",
+      "stderr": "==56==Can't open /proc/55/task for reading.\n==55==LeakSanitizer has encountered a fatal error.\n==55==HINT: For debugging, try setting environment variable LSAN_OPTIONS=verbosity=1:log_threads=1\n==55==HINT: LeakSanitizer does not work under ptrace (strace, gdb, etc)\n"
+    },
+    {
+      "args": [
+        "g++",
+        "-std=c++20",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-O0",
+        "-g",
+        "-DSTORAGE_PROBE",
+        "-I",
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/instrumented",
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/instrumented/buffer.cpp",
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/lab_buffer_probe.cpp",
+        "-o",
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/storage_probe"
+      ],
+      "returncode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/storage_probe"
+      ],
+      "returncode": 0,
+      "stdout": "binary, empty, read(0), clamped read, reuse and interleaved-content checks passed\ninstrumented storage: readable=1 stored_size=10001 capacity=15360\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "g++",
+        "-std=c++20",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-O0",
+        "-g",
+        "-I",
+        "/workspace/scratch/cac794ea082f/review_20261023_buffer/lab/aegisio-lab/src",
+        "/workspace/scratch/cac794ea082f/review_20261023_buffer/lab/aegisio-lab/src/buffer.cpp",
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/move_probe.cpp",
+        "-o",
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/move_probe"
+      ],
+      "returncode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "/workspace/scratch/cac794ea082f/buffer_review_20261023/move_probe"
+      ],
+      "returncode": 0,
+      "stdout": "consumed=ab destination=c moved_from_readable=18446744073709551614\n",
+      "stderr": ""
+    }
+  ],
+  "review_harness_sources": {
+    "lab_buffer_probe.cpp": "#include \"buffer.h\"\n#include <iostream>\n#include <string>\n\nint main() {\n    Buffer b;\n    if (b.read(0) != \"\" || b.read(100) != \"\" || b.readable_bytes() != 0) return 1;\n    const std::string binary(\"A\\0B\\xff\", 4);\n    b.append(binary);\n    if (b.read(0) != \"\" || b.readable_bytes() != 4) return 2;\n    if (b.read(2) != binary.substr(0, 2) || b.readable_bytes() != 2) return 3;\n    b.append(std::string(\"\\0C\", 2));\n    if (b.read(999) != std::string(\"B\\xff\\0C\", 4) || b.readable_bytes() != 0) return 4;\n    b.append(\"xy\");\n    b.clear();\n    if (b.readable_bytes() != 0 || b.read(99) != \"\") return 5;\n    b.append(\"x\");\n    for (int i = 0; i < 10000; ++i) {\n        b.append(\"x\");\n        if (b.read(1) != \"x\" || b.readable_bytes() != 1) return 6;\n    }\n    std::cout << \"binary, empty, read(0), clamped read, reuse and interleaved-content checks passed\\n\";\n#ifdef STORAGE_PROBE\n    std::cout << \"instrumented storage: readable=\" << b.readable_bytes()\n              << \" stored_size=\" << b.debug_storage_size()\n              << \" capacity=\" << b.debug_capacity() << '\\n';\n#endif\n    return 0;\n}\n",
+    "move_probe.cpp": "#include \"buffer.h\"\n#include <iostream>\n#include <utility>\nint main() {\n    Buffer source;\n    source.append(\"abc\");\n    const auto consumed = source.read(2);\n    Buffer destination(std::move(source));\n    std::cout << \"consumed=\" << consumed << \" destination=\" << destination.read(100)\n              << \" moved_from_readable=\" << source.readable_bytes() << '\\n';\n}\n",
+    "instrumented_buffer.h": "#ifndef AEGISIO_LAB_BUFFER_H\n#define AEGISIO_LAB_BUFFER_H\n\n#include <cstddef>\n#include <string>\n\nclass Buffer {\npublic:\n    std::size_t debug_storage_size() const { return data_.size(); }\n    std::size_t debug_capacity() const { return data_.capacity(); }\n    // const: 用于承诺不修改对象的普通成员状态\n    std::size_t readable_bytes() const; // 返回可读字节数\n    void append(const std::string& data); // 把data追加到现有存储的末尾\n    std::string read(std::size_t count); // 从当前读取位置取出最多count个字节, 并向前移动读取位置\n    void clear();\n\nprivate:\n    std::string data_;  // 当前Buffer中存放的数据\n    std::size_t read_pos_ = 0; // 当前读取到的位置(有多少字节已经被处理)\n};\n\n#endif"
+  },
+  "lab_source_sha256": {
+    "src/buffer.h": "4abb1b8e500b270eb3118b3f0a25ab4917854a27839d09cb89586612d7b44178",
+    "src/buffer.cpp": "a22fab30cda675e8b23872aa2eeca6aee12fd7e78f7f66220b4771a685d1a7fc",
+    "src/buffer_demo.cpp": "3265b2206ddfa281392e130c893fd4dead0ef75d30963695e395f682258e3ecd"
+  },
+  "note": "All probes ran outside both repositories; no formal Buffer implementation was generated."
+}

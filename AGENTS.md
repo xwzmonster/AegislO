@@ -21,7 +21,7 @@
 
 ## 当前基线与排期约束
 
-2026-10-15上传快照be16a9a：已有UniqueFd、I/O辅助、EPollPoller、Channel、两阶段EventLoop和EventLoop驱动Echo。G2-04已有实现、现有回归通过、个人理解与收尾验收待完成；当前任务号仍是G2-04。新旧两包内容一致，沿用上一轮直接G++复验；本机CTest仅有上传历史日志，未直接核验实时WSL。证据细节统一读STATUS，不在此复制测试完成表。
+2026-10-20基线：最新170634上传包HEAD为9d6c284，已有UniqueFd、I/O辅助、EPollPoller、Channel、两阶段EventLoop和EventLoop驱动Echo。G2-04已有有效回归且三路径/使用边界个人理解均通过，按当前单线程阶段合同收尾；当前进入工时包B的Buffer准备，先读取lab实现。16个源码/构建/测试文件与161553包同字节，后者相对1016包仅注释/空格变化；本轮未重跑测试。本机CTest仅有上传历史日志，未访问实时WSL；未测项及承接见STATUS。
 
 正式Buffer/Acceptor/TcpConnection/TcpServer、通用投递/eventfd/Timer、ObserveKV和后续版本仍待开发。已有正确成果保留，不因重排从Phase 1重做。
 
