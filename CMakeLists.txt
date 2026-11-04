@@ -17,6 +17,7 @@ add_library(aegisio STATIC
     src/epoll_poller.cpp
     src/channel.cpp
     src/event_loop.cpp
+    src/buffer.cpp
 )
 
 target_compile_features(
@@ -105,13 +106,45 @@ target_compile_options(
     -Wpedantic
 )
 
-add_test(NAME channel_test COMMAND channel_test)
-add_test(NAME event_loop_test COMMAND event_loop_test)
-add_test(NAME event_loop_lifecycle_test COMMAND event_loop_lifecycle_test)
+add_test(
+    NAME channel_test 
+    COMMAND channel_test
+)
+add_test(
+    NAME event_loop_test 
+    COMMAND event_loop_test
+)
+add_test(
+    NAME event_loop_lifecycle_test 
+    COMMAND event_loop_lifecycle_test
+)
+
+add_executable(
+    buffer_test
+    tests/buffer_test.cpp
+)
+target_link_libraries(
+    buffer_test
+    PRIVATE
+    aegisio
+)
+target_compile_options(
+    buffer_test
+    PRIVATE
+    -Wall
+    -Wextra
+    -Wpedantic
+)
+
+add_test(
+    NAME buffer_test
+    COMMAND buffer_test
+)
 
 set_tests_properties(
     channel_test
     event_loop_test
     event_loop_lifecycle_test
+    buffer_test
     PROPERTIES TIMEOUT 5
 )

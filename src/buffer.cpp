@@ -25,7 +25,12 @@ std::size_t Buffer::max_bytes() const noexcept {
     return max_bytes_;
 }
 
+// view currently unconsumed data
 std::string_view Buffer::peek() const noexcept {
+    /*
+        string_view(char* str, size_t len)
+        从字符str开始, 把连续 len 个字节视为一个字符串片段
+    */
     return std::string_view(data_.data() + this->read_pos_, readable_bytes());
 }
 
@@ -41,13 +46,13 @@ bool Buffer::consume(std::size_t count) noexcept {
 
     if(count == unread) {
         this->clear();
+        return true;
     }
 
     this->read_pos_ += count;
     return true;
 }
 
-// 疑问: string 和 string_view 区别, 为啥不用string&, 如果stirng_view只是表示某个数据的引用？
 bool Buffer::append(std::string_view bytes) {
     const std::size_t unread = this->readable_bytes();
     const std::size_t count = bytes.size();
@@ -73,7 +78,7 @@ bool Buffer::append(std::string_view bytes) {
 
     // step 4
     this->data_.append(bytes.data(), count);
-
+    return true;
 }
 
 std::string Buffer::read(std::size_t count) {
