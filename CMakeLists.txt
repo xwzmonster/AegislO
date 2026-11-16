@@ -18,6 +18,7 @@ add_library(aegisio STATIC
     src/channel.cpp
     src/event_loop.cpp
     src/buffer.cpp
+    src/acceptor.cpp
 )
 
 target_compile_features(
@@ -147,4 +148,30 @@ set_tests_properties(
     event_loop_lifecycle_test
     buffer_test
     PROPERTIES TIMEOUT 5
+)
+
+target_compile_definitions(aegisio PRIVATE _GNU_SOURCE)
+
+add_executable(acceptor_test tests/acceptor_test.cpp)
+target_link_libraries(acceptor_test PRIVATE aegisio)
+target_compile_options(acceptor_test PRIVATE -Wall -Wextra -Wpedantic)
+target_link_options(
+    acceptor_test 
+    PRIVATE
+    "LINKER:--wrap=accept4"
+    "LINKER:--wrap=epoll_ctl"
+)
+
+add_test(NAME acceptor_test COMMAND acceptor_test)
+set_tests_properties(acceptor_test PROPERTIES TIMEOUT 15)
+
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+add_test(NAME echo_integration
+    COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_echo_integration.py
+        --server $<TARGET_FILE:echo_server>
+)
+set_tests_properties(echo_integration
+    PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE
 )

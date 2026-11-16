@@ -1,7 +1,7 @@
-#include "aegisio/io_utils.h"
 #include "aegisio/unique_fd.h"
 #include "aegisio/channel.h"
 #include "aegisio/event_loop.h"
+#include "aegisio/acceptor.h"
 
 #include<cerrno>
 #include<csignal>
@@ -10,7 +10,7 @@
 #include<netinet/in.h>
 #include<sys/socket.h>
 #include<unistd.h>
-#include<string.h>
+#include<cstring>
 #include<unordered_map>
 #include<sys/epoll.h>
 #include<string>
@@ -128,40 +128,14 @@ int main() {
         std::perror("signal");
         return 1;
     }
-    UniqueFd listener(::socket(AF_INET, SOCK_STREAM, 0));
-    if(!listener.valid()) {
-        std::perror("socket");
-        return 1;
-    }
-    if(!set_nonblocking(listener.get())) {
-        std::perror("set_nonblocking");
-        return 1;
-    }
-
-    int reuse = 1;
-    if(::setsockopt(listener.get(), SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) == -1) {
-        std::perror("setsockopt");
-        return 1;
-    }
-
-    struct sockaddr_in address;
-    memset(&address, 0, sizeof(address));
+    
+    sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_port = htons(19090);
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
-    if(::bind(listener.get(), (struct sockaddr*)&address, sizeof(address)) < 0) {
-        std::perror("bind");
-        return 1;
-    }
-
-    if(::listen(listener.get(), 16) == -1) {
-        perror("listen");
-        return 1;
-    }
-
     ClientMap clients;
-    Channel listener_channel(listener.get());
+    std::unique_ptr<Acceptor> acceptor;
     bool server_failed = false;
     EventLoop loop;
 
@@ -229,107 +203,113 @@ int main() {
         }
     };
 
-    listener_channel.set_events(EPOLLIN);
-
-    listener_channel.set_callback([&](std::uint32_t events) {
-        if(events & (EPOLLERR | EPOLLHUP)) {
-            std::cerr << "listener error\n";
-            server_failed = true;
-            loop.quit();
-            return;
-        }
-
-        if(!(events & EPOLLIN)) {
-            return;
-        }
-
-        while(true) {
-            sockaddr_in client_addr{};
-            socklen_t len = sizeof(client_addr);
-
-            int acceptfd = ::accept(listener.get(), reinterpret_cast<sockaddr*>(&client_addr), &len);
-
-            if(acceptfd >= 0) {
-                UniqueFd connection(acceptfd);
-
-                if(!set_nonblocking(connection.get())) {
-                    std::perror("set_nonblocking client");
-                    continue;
-                }
-
-                auto client = std::make_unique<Client>(std::move(connection));
-
-                client->channel.set_events(EPOLLIN);
-
-                client->channel.set_callback([&, acceptfd](std::uint32_t client_events) {
-                    on_client_event(acceptfd, client_events);
-                });
-
-                auto [it, inserted] = clients.emplace(acceptfd, std::move(client));
-
-                if(!inserted) {
-                    std::cerr << "duplicate client fd\n";
-                    server_failed = true;
-                    loop.quit();
-                    return;
-                }
-
-                if(!loop.defer_after_batch([&, acceptfd]() {
-                    auto pos = clients.find(acceptfd);
-                    if(pos == clients.end() || pos->second->closing) {
-                        return;
-                    }
-                    if(!loop.add_channel(pos->second->channel)) {
-                        std::perror("add_channel client");
-                        clients.erase(pos);
-                        server_failed = true;
-                        loop.quit();
-                        return;
-                    }
-
-                    std::cout << "client connected fd = " << acceptfd << '\n';
-                })) {
-                    std::perror("defer add_channel");
-                    clients.erase(it);
-                    server_failed = true;
-                    loop.quit();
-                    return;
-                }
-                continue;
-            }
-            if(errno == EINTR) {
-                continue;
-            }
-            if(errno == EAGAIN || errno == EWOULDBLOCK) {
-                break;
-            }
-            std::perror("accept");
-            server_failed = true;
-            loop.quit();
-            return;
-        }
-    });
-
-    // 检查 EventLoop 是否有效
-    if (!loop.valid()) {
+    if(!loop.valid()) {
         std::perror("EventLoop");
         return 1;
     }
 
-    // 先登记监听 Channel
-    if (!loop.add_channel(listener_channel)) {
-        std::perror("add_channel listener");
+    acceptor = Acceptor::create(loop, address, [&](UniqueFd connection, sockaddr_in peer) {
+        (void)peer;
+        if(server_failed) {
+            return;
+        }
+
+        // 1. 保存新连接的 fd
+        const int accepted_fd = connection.get();
+
+        // 2. 把连接所有权交给 Client
+        auto client = std::make_unique<Client>(std::move(connection));
+
+        // 3. 为新客户端准备 Channel
+        client->channel.set_events(EPOLLIN);
+        client->channel.set_callback([&, accepted_fd](std::uint32_t events) {
+            on_client_event(accepted_fd, events);
+        });
+
+        // 4. 将 Client 放进拥有者容器
+        auto [it, inserted] = clients.emplace(accepted_fd, std::move(client));
+
+        if(!inserted) {
+            std::cerr << "duplicate client fd\n";
+            server_failed = true;
+            loop.quit();
+            return;
+        }
+
+        // 5. 延迟到当前事件批次结束后登记
+        if(!loop.defer_after_batch([&, accepted_fd]() {
+            auto pos = clients.find(accepted_fd);
+
+            if(pos == clients.end()) {
+                return;
+            }
+
+            // Client 尚未登记, 可直接释放
+            if(server_failed || pos->second->closing) {
+                clients.erase(pos);
+                return;
+            }
+
+            if(!loop.add_channel(pos->second->channel)) {
+                std::perror("add_channel client");
+                clients.erase(pos);
+                server_failed = true;
+                loop.quit();
+                return;
+            }
+
+            std::cout << "client connected fd = " << accepted_fd << '\n'; 
+        })) {
+            std::perror("defer add_channel");
+            clients.erase(it);
+            server_failed = true;
+            loop.quit();
+        }
+    }, 
+
+        // Acceptor 遇到致命错误时执行
+        [&](int error) {
+            std::cerr << "acceptor: " << std::strerror(error) << '\n';
+            server_failed = true;
+        }
+    );
+
+    // 检查 Acceptor 创建结果
+    if (!acceptor) {
+        std::perror("Acceptor::create");
+        return 1;
+    }
+
+    // 注册监听 Channel
+    if (!acceptor->start()) {
+        std::perror("Acceptor::start");
         return 1;
     }
     std::cout << "listening on 127.0.0.1:19090" << std::endl;
 
-    // 由 EventLoop 统一驱动服务器
-    if (!loop.loop()) {
-        std::perror("loop");
+    // 由 EventLoop 开始处理事件
+    const bool loop_ok = loop.loop();
+    
+    // 保存Loop的错误码
+    const int loop_errno = loop_ok ? 0: errno;
+
+    // Loop 结束后移除监听 Channel
+    const bool stop_ok = acceptor->stop();
+    const int stop_errno = stop_ok ? 0 : errno;
+
+    if (!loop_ok) {
+        errno = loop_errno;
+        std::perror("EventLoop::loop");
+    }
+
+    if (!stop_ok) {
+        errno = stop_errno;
+        std::perror("Acceptor::stop");
+    }
+
+    if (!loop_ok || !stop_ok || server_failed) {
         return 1;
     }
-    if(server_failed) {
-        return 1;
-    }
+
     return 0;
 }
