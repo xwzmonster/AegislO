@@ -4,15 +4,9 @@ Linux C++20 网络库学习与开发项目，参考 Reactor 设计思想，后�
 
 ## 当前实现
 
-依据2026-10-15上传快照be16a9a，已有：
+核验提交为 `ccf2f6b`。静态库已有 UniqueFd、I/O 辅助函数、EPollPoller、Channel、单线程 EventLoop、Buffer 和 Acceptor。Echo 用 Acceptor 接入新连接，连接表、读写及批末清理仍在 `examples/echo/main.cpp` 中。
 
-- aegisio静态库：UniqueFd、I/O辅助函数、EPollPoller、Channel、带批次末延迟操作的单线程EventLoop。
-- echo_server：由EventLoop/Channel驱动epoll LT非阻塞多连接Echo，保留二进制回显、部分发送进度、半关闭回复和安全批末清理。
-- channel_test、event_loop_test、event_loop_lifecycle_test三个测试；生命周期测试覆盖动态注册、同批关闭与移除最后Channel后退出。
-
-**2026-10-20：G2-04已按当前单线程阶段合同通过验收，当前进入工时包B的正式Buffer准备，先核对既有lab实现。** 三路径与边界理解已通过；本机历史CTest、此前直接编译/TCP复验和最新快照对比的适用范围见[STATUS](AegisIO_docs/docs/STATUS.md)。本轮没有新测试运行，未直接访问WSL；整个G2与v0.9尚未完成。
-
-正式Buffer/Acceptor/TcpConnection/TcpServer、通用跨线程任务/Timer、ObserveKV、可观测性、预算/背压、CI和Benchmark尚未完成。CTest登记不等于远程CI通过；当前受限defer不等于已完成eventfd任务系统。
+当前在工时包 B，将现有读写和连接管理迁入 TcpConnection 与 TcpServer，并把正式 Buffer 接入收发。G2-04 已按单线程合同验收，整个 G2 与 v0.9 仍在开发。源码、归档测试、待补验证分别见[当前进度](AegisIO_docs/docs/STATUS.md)。
 
 ## 构建与运行
 
@@ -26,9 +20,9 @@ cmake --build build/cmake
 
 服务监听 `127.0.0.1:19090`。用另一个终端运行客户端；结束后用 Ctrl+C 停止服务。只运行一个占用该端口的演示程序。
 
-CMake生成 `build/cmake/libaegisio.a`、`build/cmake/echo_server`、`build/cmake/channel_test`、`build/cmake/event_loop_test` 和 `build/cmake/event_loop_lifecycle_test`。运行 Channel 测试：`./build/cmake/channel_test`；EventLoop 测试：`timeout 5s ./build/cmake/event_loop_test`。完成编译后也可统一运行：`ctest --test-dir build/cmake --output-on-failure`。`ctest --test-dir build/cmake -N` 仅列出测试，应显示 Total Tests: 3；零项测试不算通过。
+构建生成静态库、Echo 服务和五个 C++ 测试可执行文件。运行 `ctest --test-dir build/cmake -N` 可列出六项，其中五项是 C++ 测试，另一项为真实 TCP 集成。运行 `ctest --test-dir build/cmake --output-on-failure` 执行全套。
 
-TCP回归脚本 `tests/echo_integration.py` 已对同字节快照的EventLoop Echo通过上一轮复验（见STATUS的E-RETEST）；先启动 echo_server，再在另一个终端运行 `python3 tests/echo_integration.py`。它不自动启动服务器，也未登记为 CTest 项。
+自动集成项 `echo_integration` 调用 `tests/run_echo_integration.py` 启停正式 Echo，并运行 `tests/echo_integration.py`。运行 CTest 前应释放本机 19090 端口。手工调试时也可在已有服务上直接执行后一个脚本。
 
 ## 文档入口
 

@@ -134,7 +134,7 @@ v3.0 用 liburing 逐步实现原生 accept/recv/send；每条 SQE 对应明确�
 
 ## 12. G2-04 教学阶段约定与当前适用边界
 
-本阶段实现已存在于2026-10-15上传快照；现有回归通过、个人理解与收尾验收待完成，完整证据见[STATUS](STATUS.md)。下述行为合同保留，详见[EventLoop驱动Echo](EVENTLOOP_ECHO_STEP2.md)。本阶段用 running_ 表示整个 loop 调用，用 dispatching_ 表示当前事件批次的回调执行；增删注册在非分发阶段允许，事件回调阶段以 EBUSY 拒绝。
+G2-04 于 2026-10-20 按单线程合同通过实现、回归与个人理解验收。详见[收尾记录](sessions/2026-10-20-g204-close.md)和[当前进度](STATUS.md)。下述行为合同保留，详见[EventLoop驱动Echo](EVENTLOOP_ECHO_STEP2.md)。本阶段用 running_ 表示整个 loop 调用，用 dispatching_ 表示当前事件批次的回调执行；增删注册在非分发阶段允许，事件回调阶段以 EBUSY 拒绝。
 
 同线程 defer_after_batch 只允许在事件回调内入队；整批事件后 FIFO 执行本批任务，即使已请求 quit 也先完成清理。该接口不支持跨线程/循环外投递，也不允许从延迟任务中嵌套排队。最后一个注册被移除且当批任务执行完后，loop 正常结束。
 
