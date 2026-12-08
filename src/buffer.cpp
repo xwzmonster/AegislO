@@ -3,7 +3,10 @@
 #include<algorithm>
 #include<stdexcept>
 
-Buffer::Buffer(std::size_t max_bytes) : max_bytes_(max_bytes){
+Buffer::Buffer(std::size_t max_bytes) : Buffer(max_bytes, *std::pmr::new_delete_resource()) {}
+
+Buffer::Buffer(std::size_t max_bytes, std::pmr::memory_resource& budget)
+    : data_(&budget), max_bytes_(max_bytes) {
     if(this->max_bytes_ > data_.max_size()) {
         throw std::length_error("Buffer limit exceeds string::max_size");
     }
@@ -54,8 +57,28 @@ bool Buffer::consume(std::size_t count) noexcept {
 }
 
 bool Buffer::append(std::string_view bytes) {
+    if (!prepare_append(bytes.size())) return false;
+    if (!bytes.empty()) data_.append(bytes);
+    return true;
+}
+
+bool Buffer::append_parts(std::span<const std::string_view> parts) {
+    std::size_t count = 0;
+    const auto room = max_bytes_ - readable_bytes();
+    for (const auto part : parts) {
+        if (part.size() > room - count) return false;
+        count += part.size();
+    }
+    if (!prepare_append(count)) return false;
+    data_.reserve(data_.size() + count);
+    for (const auto part : parts) {
+        if (!part.empty()) data_.append(part);
+    }
+    return true;
+}
+
+bool Buffer::prepare_append(std::size_t count) {
     const std::size_t unread = this->readable_bytes();
-    const std::size_t count = bytes.size();
 
     // Step 1: Check whether the number of readable bytes exceeds the limit
     if(count > this->max_bytes_ - unread) {
@@ -76,8 +99,6 @@ bool Buffer::append(std::string_view bytes) {
         this->compact();
     }
 
-    // step 4
-    this->data_.append(bytes.data(), count);
     return true;
 }
 
@@ -96,6 +117,11 @@ std::string Buffer::read(std::size_t count) {
 void Buffer::clear() noexcept {
     this->data_.clear();
     this->read_pos_ = 0;
+    auto* resource = data_.get_allocator().resource();
+    if (resource != std::pmr::new_delete_resource() && data_.capacity() > 4096) {
+        std::pmr::string empty(resource);
+        data_.swap(empty);
+    }
 }
 
 void Buffer::compact() {

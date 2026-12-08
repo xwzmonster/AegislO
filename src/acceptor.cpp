@@ -17,6 +17,16 @@ Acceptor::Acceptor(EventLoop& loop, UniqueFd listener, sockaddr_in address, NewC
 }
 
 std::unique_ptr<Acceptor> Acceptor::create(EventLoop& loop, const sockaddr_in& address, NewConnectionCallback on_connection, ErrorCallback on_error, int backlog) {
+    return bind_listener(loop, address, std::move(on_connection), std::move(on_error), backlog, false);
+}
+
+std::unique_ptr<Acceptor> Acceptor::create_reuse_port(EventLoop& loop, const sockaddr_in& address,
+    NewConnectionCallback on_connection, ErrorCallback on_error, int backlog) {
+    return bind_listener(loop, address, std::move(on_connection), std::move(on_error), backlog, true);
+}
+
+std::unique_ptr<Acceptor> Acceptor::bind_listener(EventLoop& loop, const sockaddr_in& address,
+    NewConnectionCallback on_connection, ErrorCallback on_error, int backlog, bool reuse_port) {
     if(!on_connection || !on_error || backlog <= 0) {
         errno = EINVAL;
         return nullptr;
@@ -44,6 +54,9 @@ std::unique_ptr<Acceptor> Acceptor::create(EventLoop& loop, const sockaddr_in& a
 
     const int reuse = 1;
     if(::setsockopt(listener.get(), SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) == -1) {
+        return fail_creation(errno);
+    }
+    if (reuse_port && ::setsockopt(listener.get(), SOL_SOCKET, SO_REUSEPORT, &reuse, sizeof(reuse)) == -1) {
         return fail_creation(errno);
     }
 

@@ -1,1 +1,11 @@
 build/
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 本机编译和编辑器配置
+/.cache/clangd/
+/compile_commands.json
+/CMakeUserPresets.json
+
+/START-V1.0.md

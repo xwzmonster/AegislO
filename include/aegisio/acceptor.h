@@ -19,6 +19,8 @@ public:
     static constexpr std::size_t kMaxAcceptAttemptsPerEvent = 64;
 
     static std::unique_ptr<Acceptor> create(EventLoop& loop, const sockaddr_in& address, NewConnectionCallback on_connection, ErrorCallback on_error, int backlog = 16);
+    static std::unique_ptr<Acceptor> create_reuse_port(EventLoop& loop, const sockaddr_in& address,
+        NewConnectionCallback on_connection, ErrorCallback on_error, int backlog);
 
     ~Acceptor() = default;
     Acceptor(const Acceptor&) = delete;
@@ -34,6 +36,8 @@ public:
 
 private:
     enum class State { Ready, Listening, Failed, Stopped };
+    static std::unique_ptr<Acceptor> bind_listener(EventLoop&, const sockaddr_in&,
+        NewConnectionCallback, ErrorCallback, int backlog, bool reuse_port);
     Acceptor(EventLoop& loop, UniqueFd listener, sockaddr_in address, NewConnectionCallback on_connection, ErrorCallback on_error);
     void handle_event(std::uint32_t events);
     void fail(int error);

@@ -1,81 +1,92 @@
-# 性能与可观测性实验计划
+# AegisIO v1.0 验证与性能实测
 
-本文所有参数均为计划示例，当前没有实测性能数据。先证明正确性，再测量；首版不设置必须达到某个 QPS 的目标。
+## 环境
 
-## 1. 先记录实验合同
+2026-12-09，本地 WSL2 Ubuntu 22.04.5，内核 5.15.167.4-microsoft-standard-WSL2，Intel Core i7-1360P、16 个逻辑 CPU、7.6 GiB WSL 内存。Git 基线 `main@3d955a5` 加 v1.0 工作区改动。CMake 3.22.1、Ninja 1.10.1、GCC 11.4.0、Clang 14.0.0、Python 3.10.12、redis-tools 6.0.16。客户端和服务端同机回环，使用系统调度和默认 CPU 亲和性。
 
-每次报告包含提交号/未提交差异、日期、CPU/内存、OS/内核/WSL、编译器及参数、服务端/客户端配置、工具版本、连接数、请求数、Pipeline 深度、值大小、key 空间与命中率、运行时长、预热与重复次数、错误数量、原始输出路径。
+## CTest、Sanitizer 与 Fuzz
 
-若客户端与服务端在同机或同一个 WSL 中，说明 CPU 竞争和 Windows 后台负载影响；最终可另用原生 Linux 或分离机器复测，不能将两种环境数字直接归因于某个代码优化。
-
-## 2. 首版最少三个实验
-
-| 实验 | 方法 | 要回答的问题 |
-| --- | --- | --- |
-| E01 基线吞吐 | 固定版本/数据，改变连接数和 Pipeline | 服务能稳定完成多少成功请求，客户端是否已成瓶颈 |
-| E02 慢回调 | 在隔离演示配置注入一次已知耗时回调 | Loop Lag 与处理延迟分别看到什么 |
-| E03 慢客户端 | 同负载下限流开/关对照；正常读者与慢读者并存 | 输出缓冲增长是否受控，其他连接是否仍可用 |
-
-不受控模式只在隔离、本机、短时、带外部资源上限的实验里运行，提前设置终止阈值；不是运行默认值。优化失败或吞吐降低也是有效结果，要解释代价。
-
-## 3. 逐步扩大参数
-
-先固定消息 64 B、连接数 10、Pipeline 1，确认回复和计数。再逐项改变：连接数 1/10/100，Pipeline 1/8/32，值大小 64/1024/16384 B。先单因素对比，关键组合再扩展，避免一开始跑整个笛卡尔积。
-
-每个场景建议预热一次、重复至少三次并保留全部结果，报告中位数与范围。若噪声足以掩盖差异，增加样本或缩小结论，而非只挑最好一次。
-
-客户端完成的请求数、错误数与服务端计数要能解释；关闭慢连接时必须报告被拒绝/未完成数量，不能只挑剩下的成功请求宣称延迟降低。
-
-## 4. Redis 工具接入示例
-
-先确认 `redis-cli --version`、`redis-benchmark --help` 和已实现命令。以下假设以后服务已经监听 `127.0.0.1:6380`，这些命令不是现在就可以运行的项目能力：
+本地实测命令如下。真实 TCP 测试在允许本机回环的环境执行。
 
 ```bash
-redis-cli -2 -h 127.0.0.1 -p 6380 PING
-redis-cli -2 -h 127.0.0.1 -p 6380 SET demo hello
-redis-cli -2 -h 127.0.0.1 -p 6380 GET demo
-redis-cli -2 -h 127.0.0.1 -p 6380 DEL demo
-redis-benchmark -h 127.0.0.1 -p 6380 -n 10000 -c 10 -P 1 -d 64 -t set,get
+cmake -S . -B /tmp/aegisio-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build /tmp/aegisio-debug -j 3
+ctest --test-dir /tmp/aegisio-debug --output-on-failure
+
+cmake -S . -B /tmp/aegisio-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build /tmp/aegisio-release -j 3
+ctest --test-dir /tmp/aegisio-release --output-on-failure
+
+cmake -S . -B /tmp/aegisio-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DAEGISIO_SANITIZER=address-undefined
+cmake --build /tmp/aegisio-asan -j 3
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+  ctest --test-dir /tmp/aegisio-asan --output-on-failure
+
+cmake -S . -B /tmp/aegisio-tsan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DAEGISIO_SANITIZER=thread
+cmake --build /tmp/aegisio-tsan -j 3
+TSAN_OPTIONS=halt_on_error=1 ctest --test-dir /tmp/aegisio-tsan --output-on-failure
+
+cmake -S . -B /tmp/aegisio-fuzz -G Ninja -DCMAKE_CXX_COMPILER=clang++ \
+  -DCMAKE_BUILD_TYPE=Debug -DAEGISIO_BUILD_FUZZER=ON
+cmake --build /tmp/aegisio-fuzz --target resp_parser_fuzz
+cp -r tests/fuzz/corpus /tmp/aegisio-fuzz/fresh-corpus
+/tmp/aegisio-fuzz/resp_parser_fuzz -seed=20261209 -runs=20000 -max_len=4096 \
+  -artifact_prefix=/tmp/aegisio-fuzz/ /tmp/aegisio-fuzz/fresh-corpus
 ```
 
-初版只跑 `-t set,get` 的支持命令；不要不加选择直接跑全部命令集。某些工具的 PING 测试涉及 inline 请求，初版仅支持数组形式，不能将不支持的测试当作服务损坏或偷偷改成假成功。
+| 检查 | 本地 WSL2 结果 |
+| --- | --- |
+| Debug | 14/14，约 1.75 s |
+| Release | 14/14，约 1.72 s |
+| ASan + UBSan + LeakSanitizer | 14/14，约 1.92 s |
+| TSan | 14/14，约 2.19 s |
+| RESP2 Fuzz | 5 个初始种子，固定随机种子 20261209，20,000 次完成。ASan、UBSan 与退出泄漏检查均通过。日志在 `/tmp/aegisio-fuzz/fuzz-verified.log` |
+| `redis-cli` | CTest 使用默认 RESP2 验证 PING、SET、GET 和 DEL |
+| GitHub Actions | 本地解析了 YAML 和任务矩阵，使用同一组 CMake 入口运行测试。GitHub 托管执行待验证 |
 
-工具版本可能发配置探测等额外命令。检查原始输出：实际业务是否执行、错误来自哪里、数据是否正确；不能只看工具打印了一行吞吐。对 GET 测试确认实际 key 与 SET 预填一致、命中率和值长符合报告，不确定时用自己的显式预填脚本验证。
+改动前 Debug 基线 6/6。首次在沙箱内的 TCP 基线因监听 socket 返回 EPERM 仅 4/6，首次 Fuzz 的 LeakSanitizer 退出检查也受沙箱限制，均在沙箱外复跑通过。按同一基线方法重跑时，可将构建目录替换为新的路径。
 
-Redis 官方强调比较需要控制工作负载、客户端和并发等条件；本项目对照优先使用自己的前后版本，和 Redis 对比时只比较同等支持的行为并写明功能差异。[Redis Benchmark 文档](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/benchmarks/)
+## 吞吐、延迟和慢客户端
 
-## 5. 延迟口径
+```bash
+python3 -B bench/observekv_bench.py /tmp/aegisio-release/observekv --repetitions 3 \
+  > /tmp/aegisio-bench-v1.0-final.jsonl
+```
 
-| 数字 | 起点/终点 | 不包含什么 |
-| --- | --- | --- |
-| 服务端处理延迟 | 完整命令可处理 → 回复交给发送路径 | 前面的分段接收时间、完整送达、网络往返 |
-| Loop Lag | 探针预定执行 → 实际开始执行 | 不是单个请求的完整延迟 |
-| 客户端延迟 | 按工具或测试脚本定义记录 | Pipeline 下必须说明按批还是按命令测量 |
+每轮起独立服务，预填 256 个长度 12 B 的 key 和 64 B 值，以及单独的 32 KiB 慢读者值。正常负载固定 16 个长连接、Pipeline 8、GET 命中率 100%。每连接预热 160 条，再测 1,600 条，每轮共 25,600 个实测请求，核对每个回复的内容。每组重复三轮，连接和待发送请求生成完成后开始计时。吞吐以完整收取且逐字节核对的正常请求数计。客户端分位数为单个 Pipeline 从发送开始到收到全部 8 个回复的耗时，表中是各轮分位数的中位数。
 
-先查工具的实际口径；若工具无法提供需要的命令级延迟，就设计带时间戳/序号的测试客户端。固定并发的闭环压测会在服务卡顿时减少发新请求，可能低估过载排队；更强的结论需要补充控制到达率、统计排队和超时的实验，不能把一次 p99 当普遍上界。
+| 场景 | 中位 QPS | QPS 范围 | p50 µs | p95 µs | p99 µs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 单 Reactor、全局锁 | 70,564.8 | 67,881.4–80,578.6 | 1,550.9 | 3,739.1 | 5,380.6 |
+| 单 Reactor、16 分片 | 83,019.9 | 80,396.4–84,482.9 | 1,375.8 | 2,977.6 | 3,962.2 |
+| 4 工作 Loop RR、全局锁 | 81,890.2 | 81,134.9–82,083.0 | 1,411.2 | 2,979.2 | 3,959.9 |
+| 4 工作 Loop RR、16 分片 | 80,612.7 | 80,528.6–81,828.4 | 1,398.7 | 3,075.3 | 4,187.0 |
+| 慢读对照，无慢读者 | 74,556.5 | 71,053.1–81,225.5 | 1,504.3 | 3,399.3 | 4,815.9 |
+| 加 1 个慢读者，高水位 16 KiB | 78,476.3 | 73,822.7–79,403.7 | 1,457.5 | 3,143.4 | 4,291.4 |
+| 加 1 个慢读者，高水位 1 MiB | 76,191.8 | 75,779.6–76,500.8 | 1,495.7 | 3,276.5 | 4,384.9 |
 
-直方图报告桶边界、窗口样本数和估算方法。超过最大有限桶时写“高于某边界”。多个 Loop 合并分布后再计算分位数。
+慢读对照固定 4 工作 Loop、16 分片、SO_SNDBUF 请求值 8192、慢端 SO_RCVBUF 请求值 8192、64 MiB 总缓冲预算。慢连接发送 24 个 32 KiB GET 后保持不读，正常客户端在同一时间继续读取自己的回复。高/低水位分别配置为 16/4 KiB 和 1024/512 KiB。高阈值超过该负载能产生的排队载荷，相当于在此负载尺度上关闭了水位暂停，同时保留硬上限。
 
-## 6. 以后需要的对照
+| 慢读者场景 | 采样时已执行的慢请求 / 24 | 慢端应用已读取回复 | 三轮采样的服务 TCP 缓冲堆字节 | 三轮正常请求结果 |
+| --- | ---: | ---: | ---: | --- |
+| 16 KiB 高水位 | 1/24，每轮 1 次暂停 | 0 | 33,500 | 每轮 25,600/25,600 |
+| 1 MiB 高水位 | 24/24，均未暂停 | 0 | 1,049,618 | 每轮 25,600/25,600 |
 
-| 阶段 | 对照 | 需要固定的条件 |
-| --- | --- | --- |
-| v1.0 | 单 Loop / 多 Loop、共享锁竞争 | 命令语义、数据、线程/CPU 预算 |
-| v1.5 | RR/P2C/加权；单 Acceptor/ReusePort | 连接生命周期与负载异质性 |
-| v1.5 | EdgePulse 合并开/关 | 设备数、更新速率、订阅数、慢消费者比例 |
-| v2.0 | LT/ET、Callback/Coroutine | 相同协议、预算、输出策略 |
-| v3.0 | epoll/io_uring | 操作语义、缓冲策略、线程、批量参数 |
+缓冲数据是正常负载结束、慢连接关闭前的快照。各轮关闭后缓冲预算归零，分配拒绝和连接拒绝均为零。两组慢读 QPS 的范围重叠，采样显示明显的缓冲占用差距。4 工作 Loop 的全局锁与分片锁在这组负载上的吞吐范围也重叠。该实验的 key 集合小，客户端使用 Python 线程，主机与 WSL 调度噪声和客户端处理开销均影响结果，尚无锁竞争计时、独立客户端主机或开放环路证据。原始每轮 QPS、p50/p95/p99、服务端延迟和 Lag 快照见 JSONL。
 
-记录吞吐、客户端延迟、CPU、RSS、应用缓冲字节和错误；系统调用统计或 perf 在有权限且工具可用时补充，不把缺少 perf 当作所有实验都无法开始。
+### redis-benchmark 互通负载
 
-## 7. 报告模板
+同一脚本以 4 工作 Loop、16 分片另跑一次 redis-benchmark。实际命令如下，其中端口由本轮服务分配。
 
-保存到 `AegisIO_docs/docs/reports/YYYY-MM-DD-实验名.md`：问题 → 假设 → 环境/提交 → 参数与复现命令 → 原始数据位置 → 图表/表格 → 结果 → 解释与替代原因 → 局限 → 下一步。
+```bash
+redis-benchmark -h 127.0.0.1 -p 33973 -c 16 -n 25600 -P 8 -d 64 \
+  -r 256 -e --precision 3 GET __rand_int__
+```
 
-性能提升百分比必须标清公式及基准值。没有可靠数据时只描述实现和测试现象，不填写占位数字。
+工具报告完成 25,600 条 GET，约 1,113,043.5 req/s。输出分布中首个达到 50%、95%、99% 的延迟点为 0.065、0.116、0.180 ms。并行 Pipeline 在客户端达到目标时已有部分批次发出，服务端计到 25,697 条 GET，回包字节数与 64 B 命中回复核对通过。Redis 6.0.16 的 CONFIG 探测收到未知命令，脚本记录了该单独的探测诊断。这里执行的是 ObserveKV 服务，客户端计时口径与上表的整批往返不同。
 
-## 8. 新排期中的实验对应
+## 延迟口径和后续实验
 
-本文仍是实验计划，当前无新增性能结果。E01/E02/E03归属ROADMAP的H包；单/多Loop与锁竞争归L；RR/P2C/加权、ReusePort、状态合并与分片对照归N/O/P；LT/ET和双API归T；原生后端对照归X，最终整合归Y。具体目标周见[ROADMAP](ROADMAP.md)，需求覆盖见[REQUIREMENTS_TRACE](REQUIREMENTS_TRACE.md)。
-
-全部原参数、预热与至少三次重复建议、成功/拒绝/未完成数量、计时口径、稳定性和结论边界保留。排期压缩不允许删除原定对照；自动化可复用输入/结果收集，但不预设任何后端一定更快。
+- 命令处理耗时从完整命令可执行到回复排队完成或失败。它覆盖分片锁等待、命令执行和序列化。
+- Loop Lag 每 100 ms 采样预定执行到实际检查时刻的偏差。直方图有限桶为 1、2、4、8… µs，分位点取桶上界。超过最大有限桶单独报告，空直方图显示 null。全局分位点使用合并后的桶。
+- v1.5 在相同负载比较 LT/ET、读写预算与公平性。v2.0 比较 Callback/Coroutine 与 RR/P2C/加权调度。v3.0 保持相同协议、线程与预算对照 epoll/io_uring。后续需要单列跨机器、固定 CPU 预算、RSS 与锁等待证据。

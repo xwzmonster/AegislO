@@ -1,13 +1,19 @@
 #include "aegisio/event_loop.h"
 
-#include<cerrno>
+#include <algorithm>
+#include <cerrno>
+#include <limits>
 #include<vector>
 #include<unistd.h>
 #include <cstdio>   // std::perror
 #include <utility> // std::move
 
+namespace {
+constexpr auto lag_interval = std::chrono::milliseconds(100);
+}
+
 bool EventLoop::valid() const noexcept{
-    return this->poller_.valid();
+    return wake_registered_;
 }
 
 bool EventLoop::add_channel(Channel& channel) {
@@ -117,78 +123,173 @@ void EventLoop::run_deferred_tasks() {
     }
 }
 
-bool EventLoop::loop() {
-    if(this->running_) {
-        errno = EBUSY;
+bool EventLoop::post(DeferredTask task) {
+    if (!task) {
+        errno = EINVAL;
         return false;
     }
-
-    if(this->channels_.empty()) {
-        errno = ENOENT;
+    std::lock_guard lock(task_mutex_);
+    if (!accepting_tasks_ || !valid()) {
+        errno = valid() ? ECANCELED : EBADF;
         return false;
     }
-
-    if(!this->poller_.valid()) {
-        errno = EBADF;
-        return false;
-    }
-
-    std::vector<ActiveEvent> active_events;
-
-    this->running_ = true;
-    this->quit_ = false;
-    this->dispatching_ = false;
-
-    while(!this->quit_) {
-        active_events.clear();
-
-        const int ready = this->poller_.wait(active_events, -1);
-        if(ready == -1) {
-            if(errno == EINTR) {
-                continue;
-            }
-            const int saved_errno = errno;
-            std::perror("epoll_Wait");
-
-            this->running_ = false;
-            this->dispatching_ = false;
-            this->quit_ = false;
-            errno = saved_errno;
-
-            return false;
-        }
-
-        // Phase 1: Distribute this batch of events
-        this->dispatching_ = true;
-        for(int i = 0; i < ready; i++) {
-            const int fd = active_events[i].fd;
-            const uint32_t events = active_events[i].events;
-
-            std::unordered_map<int, Channel*>::iterator it = this->channels_.find(fd);
-
-            if(it == this->channels_.end()) {
-                continue;
-            }
-
-            it->second->handle_event(events);
-        }
-        // Phase 2: This batch of events has been fully dispatched
-        this->dispatching_ = false;
-
-        // Phase 3: Perform queued structural changes after all callbacks return.
-        run_deferred_tasks();
-        
-        // Do not enter epoll_wait(-1) after removing the last Channel.
-        if(this->channels_.empty()) {
-            break;
-        }
-    }
-    this->running_ = false;
-    this->dispatching_ = false;
-    this->quit_ = false;
+    posted_tasks_.push_back(std::move(task));
+    wake();
     return true;
 }
 
+void EventLoop::wake() noexcept {
+    if (!wake_registered_) return;
+    const int saved_errno = errno;
+    int result;
+    do {
+        result = ::eventfd_write(wake_fd_.get(), 1);
+    } while (result < 0 && errno == EINTR);
+    // EAGAIN means the fd is already readable.
+    errno = saved_errno;
+}
+
 void EventLoop::quit() noexcept {
-    this->quit_ = true;
+    std::lock_guard lock(task_mutex_);
+    accepting_tasks_ = false;
+    stopping_ = true;
+    wake();
+}
+
+void EventLoop::run_posted_tasks() {
+    std::deque<DeferredTask> tasks;
+    {
+        std::lock_guard lock(task_mutex_);
+        const auto count = std::min<std::size_t>(posted_tasks_.size(), 256);
+        for (std::size_t i = 0; i < count; ++i) {
+            tasks.push_back(std::move(posted_tasks_.front()));
+            posted_tasks_.pop_front();
+        }
+    }
+    for (auto& task : tasks) task();
+}
+
+EventLoop::TimerId EventLoop::run_at(Clock::time_point when, DeferredTask task) {
+    if (!task) {
+        errno = EINVAL;
+        return 0;
+    }
+    const TimerId id = next_timer_++;
+    const auto timer = timers_.emplace(when, Timer{id, std::move(task)});
+    try {
+        timer_index_.emplace(id, timer);
+    } catch (...) {
+        timers_.erase(timer);
+        throw;
+    }
+    return id;
+}
+
+bool EventLoop::cancel_timer(TimerId id) {
+    const auto it = timer_index_.find(id);
+    if (it == timer_index_.end()) return false;
+    timers_.erase(it->second);
+    timer_index_.erase(it);
+    return true;
+}
+
+int EventLoop::poll_timeout() const {
+    {
+        std::lock_guard lock(task_mutex_);
+        if (stopping_ || !posted_tasks_.empty()) return 0;
+    }
+    const auto deadline = timers_.empty() ? next_lag_ : std::min(timers_.begin()->first, next_lag_);
+    const auto now = Clock::now();
+    if (deadline <= now) return 0;
+    const auto remaining = deadline - now;
+    return static_cast<int>(std::min<std::int64_t>(
+        std::chrono::ceil<std::chrono::milliseconds>(remaining).count(),
+        std::numeric_limits<int>::max()));
+}
+
+void EventLoop::run_timers() {
+    const auto now = Clock::now();
+    dispatching_ = true;
+    for (int i = 0; i < 64 && !timers_.empty() && timers_.begin()->first <= now; ++i) {
+        auto timer = timers_.extract(timers_.begin());
+        timer_index_.erase(timer.mapped().id);
+        timer.mapped().task();
+    }
+    dispatching_ = false;
+    run_deferred_tasks();
+}
+
+bool EventLoop::loop() { return run(false); }
+bool EventLoop::run_worker() { return run(true); }
+
+bool EventLoop::run(bool keep_alive) {
+    if (running_) {
+        errno = EBUSY;
+        return false;
+    }
+    if (!valid()) {
+        errno = EBADF;
+        return false;
+    }
+    {
+        std::lock_guard lock(task_mutex_);
+        if (!keep_alive && channels_.empty() && timers_.empty() && posted_tasks_.empty()) {
+            errno = ENOENT;
+            return false;
+        }
+        if (!stopping_) accepting_tasks_ = true;
+    }
+
+    running_ = true;
+    next_lag_ = Clock::now() + lag_interval;
+    std::vector<ActiveEvent> active_events;
+    int error = 0;
+    for (;;) {
+        bool stopping;
+        {
+            std::lock_guard lock(task_mutex_);
+            stopping = stopping_;
+            if (posted_tasks_.empty() &&
+                (stopping || (!keep_alive && channels_.empty() && timers_.empty()))) {
+                accepting_tasks_ = false;
+                stopping_ = false;
+                break;
+            }
+        }
+        if (!stopping) {
+            const int ready = poller_.wait(active_events, poll_timeout());
+            if (ready == -1 && errno != EINTR) {
+                error = errno;
+                quit();
+                continue;
+            }
+            dispatching_ = true;
+            for (const auto& event : active_events) {
+                if (event.fd == wake_fd_.get()) {
+                    eventfd_t value;
+                    (void)::eventfd_read(wake_fd_.get(), &value);
+                } else if (const auto it = channels_.find(event.fd); it != channels_.end()) {
+                    it->second->handle_event(event.events);
+                }
+            }
+            dispatching_ = false;
+            run_deferred_tasks();
+        }
+        run_posted_tasks();
+        {
+            std::lock_guard lock(task_mutex_);
+            stopping = stopping_;
+        }
+        if (!stopping) {
+            const auto now = Clock::now();
+            if (now >= next_lag_) {
+                metrics_.loop_lag.record(now - next_lag_);
+                next_lag_ = now + lag_interval;
+            }
+            run_timers();
+        }
+    }
+    running_ = false;
+    if (error) errno = error;
+    return error == 0;
 }
