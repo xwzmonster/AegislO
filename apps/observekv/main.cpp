@@ -18,6 +18,7 @@ using namespace std::chrono_literals;
 
 constexpr std::string_view protocol_error = "-ERR Protocol error\r\n";
 
+// 不区分大小写的命令匹配
 bool is_command(std::string_view input, std::string_view uppercase) {
     if (input.size() != uppercase.size()) return false;
     for (std::size_t i = 0; i < input.size(); ++i) {
@@ -27,8 +28,16 @@ bool is_command(std::string_view input, std::string_view uppercase) {
     return true;
 }
 
+// 发送 RESP 批量字符串
 void bulk(TcpConnection& connection, std::string_view value) {
+    /* 
+        RESP 协议里, 批量字符串的格式是: $长度\r\n内容\r\n
+        假如value = "hello", 最终发到网络上的字节流: $5\r\nhello\r\n
+        前缀字符串prefix
+    */
     const auto prefix = "$" + std::to_string(value.size()) + "\r\n";
+
+    // 打包三段视图: prefix, value, "\r\n"
     const std::array<std::string_view, 3> parts{prefix, value, "\r\n"};
     (void)connection.send_parts(parts);
 }
