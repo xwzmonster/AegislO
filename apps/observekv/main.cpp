@@ -39,6 +39,8 @@ void bulk(TcpConnection& connection, std::string_view value) {
 
     // 打包三段视图: prefix, value, "\r\n"
     const std::array<std::string_view, 3> parts{prefix, value, "\r\n"};
+    
+    // 将parts三部分按顺序发送出去
     (void)connection.send_parts(parts);
 }
 
